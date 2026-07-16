@@ -7,10 +7,10 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.db import db_session
-from core.types import ProviderType
-from core.utils.schema import CamelCaseModel
-from providers.base import AttachmentSchema, BaseEmailProvider, EmailSchema
+from src.core.db import db_session
+from src.core.types import ProviderType
+from src.core.utils.schema import CamelCaseModel
+from src.providers.base import AttachmentSchema, BaseEmailProvider, EmailSchema
 from mcp.token_broker import TokenBroker
 
 

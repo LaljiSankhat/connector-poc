@@ -7,16 +7,16 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.oauth.models.oauth_connection import OAuthConnection
-from apps.oauth.schemas.request import ConnectionDeleteRequest
-from apps.oauth.schemas.response import (
+from src.apps.oauth.models.oauth_connection import OAuthConnection
+from src.apps.oauth.schemas.request import ConnectionDeleteRequest
+from src.apps.oauth.schemas.response import (
     OAuthCallbackResponse,
     OAuthConnectionResponse,
     OAuthStartResponse,
 )
-from apps.oauth.services.oauth_service import OAuthService
-from core.db import db_session
-from core.utils.schema import BaseResponse, SuccessResponse
+from src.apps.oauth.services.oauth_service import OAuthService
+from src.core.db import db_session
+from src.core.utils.schema import BaseResponse, SuccessResponse
 
 oauth_router = APIRouter(prefix="/auth", tags=["OAuth"])
 
@@ -48,8 +48,8 @@ def _connection_to_response(conn: OAuthConnection) -> OAuthConnectionResponse:
 )
 async def start_google_oauth(
     user_id: Annotated[str, Query(description="The app-level user ID")],
-    service: Annotated[OAuthService, Depends()],
 ) -> BaseResponse[OAuthStartResponse]:
+    service = OAuthService()
     auth_url = service.build_auth_url(user_id)
     return BaseResponse(data=OAuthStartResponse(auth_url=auth_url))
 
@@ -66,8 +66,8 @@ async def google_callback(
     state: Annotated[str, Query()],
     session: Annotated[AsyncSession, Depends(db_session)],
 ) -> BaseResponse[OAuthCallbackResponse]:
-    service = OAuthService(session)
-    connection = await service.handle_callback(code, state)
+    service = OAuthService()
+    connection = await service.handle_callback(session, code, state)
     return BaseResponse(
         data=OAuthCallbackResponse(
             message="Gmail connected successfully",
@@ -87,8 +87,8 @@ async def list_connections(
     user_id: Annotated[str, Query(description="The app-level user ID")],
     session: Annotated[AsyncSession, Depends(db_session)],
 ) -> BaseResponse[list[OAuthConnectionResponse]]:
-    service = OAuthService(session)
-    connections = await service.list_connections(user_id)
+    service = OAuthService()
+    connections = await service.list_connections(session, user_id)
     data = [_connection_to_response(c) for c in connections]
     return BaseResponse(data=data)
 
@@ -105,8 +105,8 @@ async def delete_connection(
     user_id: Annotated[str, Query(description="The app-level user ID")],
     session: Annotated[AsyncSession, Depends(db_session)],
 ) -> BaseResponse[SuccessResponse]:
-    service = OAuthService(session)
-    deleted = await service.delete_connection(str(connection_id), user_id)
+    service = OAuthService()
+    deleted = await service.delete_connection(session, str(connection_id), user_id)
     if not deleted:
         return BaseResponse(
             status="error",

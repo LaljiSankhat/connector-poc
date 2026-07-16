@@ -3,7 +3,7 @@ FROM python:3.12-slim AS builder
 WORKDIR /app
 
 COPY pyproject.toml uv.lock* ./
-RUN pip install uv && uv sync --frozen --no-dev --strip-dev-rows
+RUN pip install uv && uv sync --frozen --no-dev
 
 FROM python:3.12-slim
 

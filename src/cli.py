@@ -17,24 +17,29 @@ def run(
     port: int = typer.Option(8080, help="Port to bind to"),
     reload: bool = typer.Option(False, help="Enable auto-reload"),
 ) -> None:
+    import os
     import uvicorn
-    from src.apps.server import get_app
 
+    # Resolve project root (parent of src/)
+    project_root = Path(__file__).parent.parent.resolve()
+    os.chdir(project_root)
+    os.environ["PYTHONPATH"] = str(project_root)
+
+    from src.apps.server import get_app
     uvicorn.run(
-        "src.apps.server:get_app",
+        get_app(),
         host=host,
         port=port,
         reload=reload,
-        factory=True,
     )
 
 
 @app.command(name="mcp")
 def run_mcp() -> None:
-    """Run the MCP STDIO server."""
+    """Run the MCP STDIO server (deprecated — use `python main.py run` for HTTP+SSE)."""
     import asyncio
-    from src.mcp.server import main as mcp_main
-    asyncio.run(mcp_main())
+    from src.mcp_connector.app import mcp
+    asyncio.run(mcp.run())
 
 
 @app.command()

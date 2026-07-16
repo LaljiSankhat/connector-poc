@@ -6,13 +6,14 @@ from datetime import datetime
 from sqlalchemy import String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.db import Base
-from core.types import ProviderType
-from core.utils.mixins import TimeStampMixin, UUIDPrimaryKeyMixin
+from src.core.db import Base
+from src.core.types import ProviderType
+from src.core.utils.mixins import TimeStampMixin, UUIDPrimaryKeyMixin
 
 
 class OAuthConnection(Base, UUIDPrimaryKeyMixin, TimeStampMixin):
     __tablename__ = "oauth_connections"
+    __table_args__ = {"extend_existing": True}
 
     user_id: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
     provider: Mapped[str] = mapped_column(String(50), nullable=False, default=ProviderType.GMAIL)

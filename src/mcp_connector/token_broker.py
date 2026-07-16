@@ -7,9 +7,9 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.oauth.models.oauth_connection import OAuthConnection
-from core.types import ProviderType
-from core.utils.encryption import decrypt
+from src.apps.oauth.models.oauth_connection import OAuthConnection
+from src.core.types import ProviderType
+from src.core.utils.encryption import decrypt
 from src.config import settings
 
 
@@ -67,7 +67,7 @@ class TokenBroker:
 
         if "refresh_token" in token_data:
             connection.encrypted_refresh_token = __import__(
-                "core.utils.encryption", fromlist=["encrypt"]
+                "src.core.utils.encryption", fromlist=["encrypt"]
             ).encrypt(token_data["refresh_token"])
 
         await self.session.commit()

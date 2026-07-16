@@ -8,7 +8,6 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from src.apps import __all__ as _  # noqa: F401
 from src.core.db import Base
 from src.config import settings
 

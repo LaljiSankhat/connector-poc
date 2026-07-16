@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -8,9 +9,9 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.oauth.models.oauth_connection import OAuthConnection
-from core.types import ProviderType
-from core.utils.encryption import decrypt, encrypt
+from src.apps.oauth.models.oauth_connection import OAuthConnection
+from src.core.types import ProviderType
+from src.core.utils.encryption import decrypt, encrypt
 from src.config import settings
 
 
@@ -22,14 +23,12 @@ class OAuthService:
         "https://www.googleapis.com/auth/gmail.labels",
     ]
 
-    def __init__(self, session: AsyncSession) -> None:
-        self.session = session
+    def __init__(self) -> None:
         self.client_id = settings.GOOGLE_CLIENT_ID
         self.client_secret = settings.GOOGLE_CLIENT_SECRET
         self.redirect_uri = settings.GOOGLE_REDIRECT_URI
 
     def build_auth_url(self, user_id: str) -> str:
-        import base64
         state = base64.urlsafe_b64encode(
             json.dumps({"user_id": user_id, "nonce": secrets.token_hex(16)}).encode()
         ).decode()
@@ -45,9 +44,7 @@ class OAuthService:
         query = "&".join(f"{k}={v}" for k, v in params.items())
         return f"https://accounts.google.com/o/oauth2/v2/auth?{query}"
 
-    async def handle_callback(self, code: str, state: str) -> OAuthConnection:
-        import base64
-
+    async def handle_callback(self, session: AsyncSession, code: str, state: str) -> OAuthConnection:
         try:
             state_data = json.loads(base64.urlsafe_b64decode(state).decode())
             user_id = state_data["user_id"]
@@ -58,7 +55,6 @@ class OAuthService:
 
         access_token = token_data["access_token"]
         refresh_token = token_data["refresh_token"]
-        expiry = datetime.fromtimestamp(token_data["expires_in"], tz=timezone.utc)
 
         scopes = token_data.get("scope", "").split()
 
@@ -77,9 +73,9 @@ class OAuthService:
             last_used_at=datetime.now(timezone.utc),
         )
 
-        self.session.add(connection)
-        await self.session.commit()
-        await self.session.refresh(connection)
+        session.add(connection)
+        await session.commit()
+        await session.refresh(connection)
 
         return connection
 
@@ -108,14 +104,14 @@ class OAuthService:
             data = response.json()
             return data["emailAddress"]
 
-    async def list_connections(self, user_id: str) -> list[OAuthConnection]:
-        result = await self.session.execute(
+    async def list_connections(self, session: AsyncSession, user_id: str) -> list[OAuthConnection]:
+        result = await session.execute(
             select(OAuthConnection).where(OAuthConnection.user_id == user_id)
         )
         return list(result.scalars().all())
 
-    async def get_connection(self, user_id: str, provider: str = ProviderType.GMAIL) -> OAuthConnection | None:
-        result = await self.session.execute(
+    async def get_connection(self, session: AsyncSession, user_id: str, provider: str = ProviderType.GMAIL) -> OAuthConnection | None:
+        result = await session.execute(
             select(OAuthConnection).where(
                 OAuthConnection.user_id == user_id,
                 OAuthConnection.provider == provider,
@@ -123,8 +119,8 @@ class OAuthService:
         )
         return result.scalar_one_or_none()
 
-    async def delete_connection(self, connection_id: str, user_id: str) -> bool:
-        result = await self.session.execute(
+    async def delete_connection(self, session: AsyncSession, connection_id: str, user_id: str) -> bool:
+        result = await session.execute(
             select(OAuthConnection).where(
                 OAuthConnection.id == connection_id,
                 OAuthConnection.user_id == user_id,
@@ -139,8 +135,8 @@ class OAuthService:
         except Exception:
             pass
 
-        await self.session.delete(connection)
-        await self.session.commit()
+        await session.delete(connection)
+        await session.commit()
         return True
 
     async def _revoke_google_token(self, encrypted_token: str) -> None:

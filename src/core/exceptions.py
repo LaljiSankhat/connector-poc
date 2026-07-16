@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from fastapi import status
 
-import constants
+from src.constants import SOMETHING_WENT_WRONG
 
 
 class CustomException(Exception):
-    message: str = constants.SOMETHING_WENT_WRONG
+    message: str = SOMETHING_WENT_WRONG
     status_code: int = status.HTTP_400_BAD_REQUEST
 
     def __init__(self, message: str | None = None) -> None:

@@ -1,5 +1,5 @@
-from apps.oauth.schemas.request import OAuthStartRequest, ConnectionDeleteRequest
-from apps.oauth.schemas.response import (
+from src.apps.oauth.schemas.request import OAuthStartRequest, ConnectionDeleteRequest
+from src.apps.oauth.schemas.response import (
     OAuthConnectionResponse,
     OAuthStartResponse,
     OAuthCallbackResponse,

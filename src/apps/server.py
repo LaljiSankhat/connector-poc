@@ -42,7 +42,7 @@ def create_app() -> FastAPI:
 
 def init_routers(_app: FastAPI) -> None:
     from src.apps.oauth.controllers import oauth_router
-    from src.mcp.server import mcp
+    from src.mcp_connector.app import mcp
 
     base_router = APIRouter()
     base_router.include_router(oauth_router)

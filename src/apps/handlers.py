@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from core.exceptions import CustomException
+from src.core.exceptions import CustomException
 
 logger = logging.getLogger("uvicorn")
 
