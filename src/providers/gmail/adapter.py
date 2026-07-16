@@ -1,0 +1,146 @@
+from __future__ import annotations
+
+import base64
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.db import db_session
+from core.types import ProviderType
+from core.utils.schema import CamelCaseModel
+from providers.base import AttachmentSchema, BaseEmailProvider, EmailSchema
+from mcp.token_broker import TokenBroker
+
+
+class GmailProvider(BaseEmailProvider):
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+        self.broker = TokenBroker(session)
+
+    async def _get_client(self, user_id: str):
+        access_token = await self.broker.get_valid_access_token(user_id, ProviderType.GMAIL)
+        from providers.gmail.client import GmailClient
+        return GmailClient(access_token)
+
+    async def list_emails(
+        self, user_id: str, limit: int = 10, label: str | None = None
+    ) -> list[EmailSchema]:
+        client = await self._get_client(user_id)
+        data = client.list_messages(max_results=limit, label=label)
+        messages = data.get("messages", [])
+        results = []
+        for msg in messages:
+            try:
+                results.append(await self.get_email(user_id, msg["id"]))
+            except Exception:
+                continue
+        return results
+
+    async def search_emails(self, user_id: str, query: str, limit: int = 10) -> list[EmailSchema]:
+        client = await self._get_client(user_id)
+        data = client.search_messages(query=query, max_results=limit)
+        messages = data.get("messages", [])
+        results = []
+        for msg in messages:
+            try:
+                results.append(await self.get_email(user_id, msg["id"]))
+            except Exception:
+                continue
+        return results
+
+    async def get_email(self, user_id: str, message_id: str) -> EmailSchema:
+        client = await self._get_client(user_id)
+        data = client.get_message(message_id)
+        return self._parse_message(data)
+
+    def _parse_message(self, data: dict) -> EmailSchema:
+        payload = data.get("payload", {})
+        headers = {h["name"].lower(): h["value"] for h in payload.get("headers", [])}
+
+        def get_header(name: str) -> str:
+            return headers.get(name.lower(), "")
+
+        label_ids = data.get("labelIds", [])
+        is_read = "UNREAD" not in label_ids
+
+        snippet = data.get("snippet", "")
+
+        body = None
+        html_body = None
+        attachments = []
+
+        if "parts" in payload:
+            for part in payload["parts"]:
+                if part.get("mimeType") == "text/plain" and "data" in part.get("body", {}):
+                    body = base64.urlsafe_b64decode(part["body"]["data"].encode()).decode()
+                elif part.get("mimeType") == "text/html" and "data" in part.get("body", {}):
+                    html_body = base64.urlsafe_b64decode(part["body"]["data"].encode()).decode()
+                if part.get("filename"):
+                    att = part.get("body", {})
+                    attachments.append(
+                        AttachmentSchema(
+                            id=att.get("attachmentId", ""),
+                            filename=part["filename"],
+                            mime_type=part.get("mimeType", ""),
+                            size=att.get("size", 0),
+                        )
+                    )
+        else:
+            if payload.get("body", {}).get("data"):
+                body = base64.urlsafe_b64decode(payload["body"]["data"].encode()).decode()
+
+        internal_date = int(data.get("internalDate", "0"))
+        msg_date = datetime.fromtimestamp(internal_date / 1000)
+
+        to_field = get_header("to")
+        cc_field = get_header("cc")
+
+        return EmailSchema(
+            id=data["id"],
+            thread_id=data.get("threadId", ""),
+            from_address=get_header("from"),
+            to=[to_field] if to_field else [],
+            cc=[cc_field] if cc_field else None,
+            subject=get_header("subject"),
+            date=msg_date,
+            snippet=snippet,
+            body=body,
+            html_body=html_body,
+            is_read=is_read,
+            labels=label_ids,
+            folder=None,
+            attachments=attachments,
+        )
+
+    async def send_email(
+        self,
+        user_id: str,
+        to: str,
+        subject: str,
+        body: str,
+        cc: str | None = None,
+        bcc: str | None = None,
+    ) -> str:
+        client = await self._get_client(user_id)
+        profile = client.get_profile()
+        sender = profile["emailAddress"]
+        result = client.send_message(sender=sender, to=to, subject=subject, body=body, cc=cc, bcc=bcc)
+        return result["id"]
+
+    async def mark_read(self, user_id: str, message_id: str) -> bool:
+        client = await self._get_client(user_id)
+        client.modify_message(message_id, remove_labels=["UNREAD"])
+        return True
+
+    async def mark_unread(self, user_id: str, message_id: str) -> bool:
+        client = await self._get_client(user_id)
+        client.modify_message(message_id, add_labels=["UNREAD"])
+        return True
+
+    async def list_labels(self, user_id: str) -> list[str]:
+        client = await self._get_client(user_id)
+        data = client.list_labels()
+        labels = data.get("labels", [])
+        return [l["name"] for l in labels if l["type"] == "user"]
