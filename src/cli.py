@@ -7,15 +7,17 @@ import typer
 from rich.console import Console
 from rich.progress import Progress
 
+from src.config import settings
+
 console = Console()
 app = typer.Typer(add_completion=False)
 
 
 @app.command()
 def run(
-    host: str = typer.Option("0.0.0.0", help="Host to bind to"),
-    port: int = typer.Option(8080, help="Port to bind to"),
-    reload: bool = typer.Option(False, help="Enable auto-reload"),
+    host: str = typer.Option(settings.APP_HOST, help="Host to bind to"),
+    port: int = typer.Option(settings.APP_PORT, help="Port to bind to"),
+    reload: bool = typer.Option(settings.APP_DEBUG, help="Enable auto-reload"),
 ) -> None:
     import os
     import uvicorn

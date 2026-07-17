@@ -1,10 +1,21 @@
 from __future__ import annotations
 
+import os
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 
+from dotenv import load_dotenv
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Load .env file with override=True to prioritize local settings over global env variables
+project_root = Path(__file__).parent.parent.resolve()
+env_path = project_root / ".env"
+if env_path.exists():
+    load_dotenv(dotenv_path=env_path, override=True)
+else:
+    load_dotenv(override=True)
 
 
 class AppEnvironment(StrEnum):
@@ -29,6 +40,7 @@ class Settings(BaseSettings):
     DATABASE_PORT: str = "5432"
     DATABASE_NAME: str = "gmail_mcp"
     DATABASE_URL: str | None = None
+    PUBLIC_URL: str | None = None
 
     REDIS_URL: str = "redis://localhost:6379/0"
 
@@ -49,6 +61,8 @@ class Settings(BaseSettings):
     @classmethod
     def assemble_db_url(cls, val: str | None) -> str:
         if val:
+            if val.startswith("postgresql://"):
+                val = val.replace("postgresql://", "postgresql+asyncpg://", 1)
             return val
         # Will be assembled from individual fields after all fields are validated
         return ""

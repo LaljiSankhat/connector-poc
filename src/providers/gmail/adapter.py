@@ -11,21 +11,26 @@ from src.core.db import db_session
 from src.core.types import ProviderType
 from src.core.utils.schema import CamelCaseModel
 from src.providers.base import AttachmentSchema, BaseEmailProvider, EmailSchema
-from mcp.token_broker import TokenBroker
+from src.mcp_connector.token_broker import TokenBroker
 
 
 class GmailProvider(BaseEmailProvider):
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, access_token: str | None = None) -> None:
         self.session = session
         self.broker = TokenBroker(session)
+        self.access_token = access_token
 
-    async def _get_client(self, user_id: str):
-        access_token = await self.broker.get_valid_access_token(user_id, ProviderType.GMAIL)
-        from providers.gmail.client import GmailClient
-        return GmailClient(access_token)
+    async def _get_client(self, user_id: str | None = None):
+        token = self.access_token
+        if not token:
+            if not user_id:
+                raise ValueError("Either user_id or access_token must be provided")
+            token = await self.broker.get_valid_access_token(user_id, ProviderType.GMAIL)
+        from src.providers.gmail.client import GmailClient
+        return GmailClient(token)
 
     async def list_emails(
-        self, user_id: str, limit: int = 10, label: str | None = None
+        self, user_id: str | None = None, limit: int = 10, label: str | None = None
     ) -> list[EmailSchema]:
         client = await self._get_client(user_id)
         data = client.list_messages(max_results=limit, label=label)
@@ -38,7 +43,7 @@ class GmailProvider(BaseEmailProvider):
                 continue
         return results
 
-    async def search_emails(self, user_id: str, query: str, limit: int = 10) -> list[EmailSchema]:
+    async def search_emails(self, user_id: str | None = None, query: str = "", limit: int = 10) -> list[EmailSchema]:
         client = await self._get_client(user_id)
         data = client.search_messages(query=query, max_results=limit)
         messages = data.get("messages", [])
@@ -50,7 +55,7 @@ class GmailProvider(BaseEmailProvider):
                 continue
         return results
 
-    async def get_email(self, user_id: str, message_id: str) -> EmailSchema:
+    async def get_email(self, user_id: str | None = None, message_id: str = "") -> EmailSchema:
         client = await self._get_client(user_id)
         data = client.get_message(message_id)
         return self._parse_message(data)
@@ -116,10 +121,10 @@ class GmailProvider(BaseEmailProvider):
 
     async def send_email(
         self,
-        user_id: str,
-        to: str,
-        subject: str,
-        body: str,
+        user_id: str | None = None,
+        to: str = "",
+        subject: str = "",
+        body: str = "",
         cc: str | None = None,
         bcc: str | None = None,
     ) -> str:
@@ -129,17 +134,17 @@ class GmailProvider(BaseEmailProvider):
         result = client.send_message(sender=sender, to=to, subject=subject, body=body, cc=cc, bcc=bcc)
         return result["id"]
 
-    async def mark_read(self, user_id: str, message_id: str) -> bool:
+    async def mark_read(self, user_id: str | None = None, message_id: str = "") -> bool:
         client = await self._get_client(user_id)
         client.modify_message(message_id, remove_labels=["UNREAD"])
         return True
 
-    async def mark_unread(self, user_id: str, message_id: str) -> bool:
+    async def mark_unread(self, user_id: str | None = None, message_id: str = "") -> bool:
         client = await self._get_client(user_id)
         client.modify_message(message_id, add_labels=["UNREAD"])
         return True
 
-    async def list_labels(self, user_id: str) -> list[str]:
+    async def list_labels(self, user_id: str | None = None) -> list[str]:
         client = await self._get_client(user_id)
         data = client.list_labels()
         labels = data.get("labels", [])

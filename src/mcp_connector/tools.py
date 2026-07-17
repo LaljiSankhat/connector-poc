@@ -2,11 +2,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from mcp.token_broker import TokenBroker
-from providers.gmail.adapter import GmailProvider
+from src.mcp_connector.token_broker import TokenBroker
+from src.providers.gmail.adapter import GmailProvider
 
 
-async def list_emails(user_id: str, limit: int = 10, label: str | None = None) -> list[dict[str, Any]]:
+async def list_emails(
+    user_id: str | None = None,
+    limit: int = 10,
+    label: str | None = None,
+    access_token: str | None = None,
+) -> list[dict[str, Any]]:
     """
     List recent emails from the user's Gmail inbox.
 
@@ -20,12 +25,17 @@ async def list_emails(user_id: str, limit: int = 10, label: str | None = None) -
     """
     from src.core.db import async_session
     async with async_session() as session:
-        provider = GmailProvider(session)
+        provider = GmailProvider(session, access_token=access_token)
         emails = await provider.list_emails(user_id, limit=limit, label=label)
         return [email.model_dump(mode="json") for email in emails]
 
 
-async def search_emails(user_id: str, query: str, limit: int = 10) -> list[dict[str, Any]]:
+async def search_emails(
+    user_id: str | None = None,
+    query: str = "",
+    limit: int = 10,
+    access_token: str | None = None,
+) -> list[dict[str, Any]]:
     """
     Search emails using Gmail search syntax.
 
@@ -39,12 +49,16 @@ async def search_emails(user_id: str, query: str, limit: int = 10) -> list[dict[
     """
     from src.core.db import async_session
     async with async_session() as session:
-        provider = GmailProvider(session)
+        provider = GmailProvider(session, access_token=access_token)
         emails = await provider.search_emails(user_id, query=query, limit=limit)
         return [email.model_dump(mode="json") for email in emails]
 
 
-async def get_email(user_id: str, message_id: str) -> dict[str, Any]:
+async def get_email(
+    user_id: str | None = None,
+    message_id: str = "",
+    access_token: str | None = None,
+) -> dict[str, Any]:
     """
     Get a single email by its message ID.
 
@@ -57,18 +71,19 @@ async def get_email(user_id: str, message_id: str) -> dict[str, Any]:
     """
     from src.core.db import async_session
     async with async_session() as session:
-        provider = GmailProvider(session)
+        provider = GmailProvider(session, access_token=access_token)
         email = await provider.get_email(user_id, message_id)
         return email.model_dump(mode="json")
 
 
 async def send_email(
-    user_id: str,
-    to: str,
-    subject: str,
-    body: str,
+    user_id: str | None = None,
+    to: str = "",
+    subject: str = "",
+    body: str = "",
     cc: str | None = None,
     bcc: str | None = None,
+    access_token: str | None = None,
 ) -> dict[str, str]:
     """
     Send an email from the user's Gmail account.
@@ -86,7 +101,7 @@ async def send_email(
     """
     from src.core.db import async_session
     async with async_session() as session:
-        provider = GmailProvider(session)
+        provider = GmailProvider(session, access_token=access_token)
         message_id = await provider.send_email(
             user_id=user_id,
             to=to,
@@ -98,7 +113,11 @@ async def send_email(
         return {"message_id": message_id, "status": "sent"}
 
 
-async def mark_read(user_id: str, message_id: str) -> dict[str, bool]:
+async def mark_read(
+    user_id: str | None = None,
+    message_id: str = "",
+    access_token: str | None = None,
+) -> dict[str, bool]:
     """
     Mark an email as read.
 
@@ -111,12 +130,16 @@ async def mark_read(user_id: str, message_id: str) -> dict[str, bool]:
     """
     from src.core.db import async_session
     async with async_session() as session:
-        provider = GmailProvider(session)
+        provider = GmailProvider(session, access_token=access_token)
         await provider.mark_read(user_id, message_id)
         return {"success": True}
 
 
-async def mark_unread(user_id: str, message_id: str) -> dict[str, bool]:
+async def mark_unread(
+    user_id: str | None = None,
+    message_id: str = "",
+    access_token: str | None = None,
+) -> dict[str, bool]:
     """
     Mark an email as unread.
 
@@ -129,12 +152,15 @@ async def mark_unread(user_id: str, message_id: str) -> dict[str, bool]:
     """
     from src.core.db import async_session
     async with async_session() as session:
-        provider = GmailProvider(session)
+        provider = GmailProvider(session, access_token=access_token)
         await provider.mark_unread(user_id, message_id)
         return {"success": True}
 
 
-async def list_labels(user_id: str) -> list[str]:
+async def list_labels(
+    user_id: str | None = None,
+    access_token: str | None = None,
+) -> list[str]:
     """
     List all Gmail labels for the user.
 
@@ -146,5 +172,5 @@ async def list_labels(user_id: str) -> list[str]:
     """
     from src.core.db import async_session
     async with async_session() as session:
-        provider = GmailProvider(session)
+        provider = GmailProvider(session, access_token=access_token)
         return await provider.list_labels(user_id)

@@ -3,22 +3,51 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import FastMCP, Context
+from mcp.server.streamable_http import TransportSecuritySettings
 
-from src.mcp import tools
+from src.config import settings
+from src.mcp_connector import tools
 
 logger = logging.getLogger("uvicorn")
+
+# Parse public URL host to whitelist it
+allowed_hosts = ["localhost", "127.0.0.1", "0.0.0.0"]
+if settings.PUBLIC_URL:
+    pub_host = settings.PUBLIC_URL.replace("https://", "").replace("http://", "").split("/")[0].split(":")[0]
+    allowed_hosts.append(pub_host)
+
+# Configure transport security, disabling DNS rebinding check for smooth ngrok tunneling
+transport_security = TransportSecuritySettings(
+    enable_dns_rebinding_protection=False,
+    allowed_hosts=allowed_hosts,
+    allowed_origins=["*"]
+)
 
 mcp = FastMCP(
     "gmail-mcp-connector",
     dependencies=["httpx", "sqlalchemy"],
     mount_path="/mcp",
+    transport_security=transport_security,
 )
+
+
+def get_auth_token(ctx: Context) -> str | None:
+    try:
+        request = ctx.request_context.request
+        if request:
+            auth_header = request.headers.get("authorization")
+            if auth_header and auth_header.startswith("Bearer "):
+                return auth_header.replace("Bearer ", "", 1)
+    except Exception:
+        pass
+    return None
 
 
 @mcp.tool()
 async def list_emails(
-    user_id: str,
+    ctx: Context,
+    user_id: str | None = None,
     limit: int = 10,
     label: str | None = None,
 ) -> list[dict[str, Any]]:
@@ -26,48 +55,57 @@ async def list_emails(
     List recent emails from the user's Gmail inbox.
 
     Args:
-        user_id: The app-level user ID.
+        user_id: The app-level user ID (optional if authenticated via OAuth).
         limit: Maximum number of emails to return (default 10).
         label: Optional Gmail label filter (e.g. INBOX, SENT, UNREAD).
     """
-    return await tools.list_emails(user_id=user_id, limit=limit, label=label)
+    token = get_auth_token(ctx)
+    return await tools.list_emails(user_id=user_id, limit=limit, label=label, access_token=token)
 
 
 @mcp.tool()
 async def search_emails(
-    user_id: str,
+    ctx: Context,
     query: str,
+    user_id: str | None = None,
     limit: int = 10,
 ) -> list[dict[str, Any]]:
     """
     Search emails using Gmail search syntax.
 
     Args:
-        user_id: The app-level user ID.
         query: Gmail search query string (e.g. "from:alice subject:meeting").
+        user_id: The app-level user ID (optional if authenticated via OAuth).
         limit: Maximum number of emails to return (default 10).
     """
-    return await tools.search_emails(user_id=user_id, query=query, limit=limit)
+    token = get_auth_token(ctx)
+    return await tools.search_emails(user_id=user_id, query=query, limit=limit, access_token=token)
 
 
 @mcp.tool()
-async def get_email(user_id: str, message_id: str) -> dict[str, Any]:
+async def get_email(
+    ctx: Context,
+    message_id: str,
+    user_id: str | None = None,
+) -> dict[str, Any]:
     """
     Get a single email by its message ID.
 
     Args:
-        user_id: The app-level user ID.
         message_id: The Gmail message ID.
+        user_id: The app-level user ID (optional if authenticated via OAuth).
     """
-    return await tools.get_email(user_id=user_id, message_id=message_id)
+    token = get_auth_token(ctx)
+    return await tools.get_email(user_id=user_id, message_id=message_id, access_token=token)
 
 
 @mcp.tool()
 async def send_email(
-    user_id: str,
+    ctx: Context,
     to: str,
     subject: str,
     body: str,
+    user_id: str | None = None,
     cc: str | None = None,
     bcc: str | None = None,
 ) -> dict[str, str]:
@@ -75,49 +113,64 @@ async def send_email(
     Send an email from the user's Gmail account.
 
     Args:
-        user_id: The app-level user ID.
         to: Recipient email address.
         subject: Email subject line.
         body: Email plain text body.
+        user_id: The app-level user ID (optional if authenticated via OAuth).
         cc: Optional CC recipient.
         bcc: Optional BCC recipient.
     """
+    token = get_auth_token(ctx)
     return await tools.send_email(
-        user_id=user_id, to=to, subject=subject, body=body, cc=cc, bcc=bcc
+        user_id=user_id, to=to, subject=subject, body=body, cc=cc, bcc=bcc, access_token=token
     )
 
 
 @mcp.tool()
-async def mark_read(user_id: str, message_id: str) -> dict[str, bool]:
+async def mark_read(
+    ctx: Context,
+    message_id: str,
+    user_id: str | None = None,
+) -> dict[str, bool]:
     """
     Mark an email as read.
 
     Args:
-        user_id: The app-level user ID.
         message_id: The Gmail message ID.
+        user_id: The app-level user ID (optional if authenticated via OAuth).
     """
-    return await tools.mark_read(user_id=user_id, message_id=message_id)
+    token = get_auth_token(ctx)
+    return await tools.mark_read(user_id=user_id, message_id=message_id, access_token=token)
 
 
 @mcp.tool()
-async def mark_unread(user_id: str, message_id: str) -> dict[str, bool]:
+async def mark_unread(
+    ctx: Context,
+    message_id: str,
+    user_id: str | None = None,
+) -> dict[str, bool]:
     """
     Mark an email as unread.
 
     Args:
-        user_id: The app-level user ID.
         message_id: The Gmail message ID.
+        user_id: The app-level user ID (optional if authenticated via OAuth).
     """
-    return await tools.mark_unread(user_id=user_id, message_id=message_id)
+    token = get_auth_token(ctx)
+    return await tools.mark_unread(user_id=user_id, message_id=message_id, access_token=token)
 
 
 @mcp.tool()
-async def list_labels(user_id: str) -> list[str]:
+async def list_labels(
+    ctx: Context,
+    user_id: str | None = None,
+) -> list[str]:
     """
     List all Gmail labels for the user.
 
     Args:
-        user_id: The app-level user ID.
+        user_id: The app-level user ID (optional if authenticated via OAuth).
     """
-    return await tools.list_labels(user_id=user_id)
+    token = get_auth_token(ctx)
+    return await tools.list_labels(user_id=user_id, access_token=token)
 

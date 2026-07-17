@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import logging
 
+import contextlib
+from typing import AsyncIterator
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -12,12 +14,30 @@ from src.core.utils.schema import BaseResponse
 logger = logging.getLogger("uvicorn")
 
 
+@contextlib.asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Initialize the FastMCP session manager
+    from src.mcp_connector.app import mcp
+    # Calling streamable_http_app triggers lazy initialization of session_manager
+    _ = mcp.streamable_http_app()
+    
+    # Run the session manager lifespan to initialize the task group
+    async with mcp.session_manager.run():
+        yield
+
+
 def create_app() -> FastAPI:
+    servers = []
+    if settings.PUBLIC_URL:
+        servers.append({"url": settings.PUBLIC_URL, "description": "Public base URL"})
+
     _app = FastAPI(
         title=settings.APP_NAME,
         version=settings.APP_VERSION,
         docs_url="/docs",
         redoc_url="/redoc",
+        servers=servers,
+        lifespan=lifespan,
         swagger_ui_parameters={
             "defaultModelsExpandDepth": -1,
             "displayRequestDuration": True,
@@ -42,21 +62,49 @@ def create_app() -> FastAPI:
 
 def init_routers(_app: FastAPI) -> None:
     from src.apps.oauth.controllers import oauth_router
+    from src.apps.gmail import gmail_router
     from src.mcp_connector.app import mcp
 
     base_router = APIRouter()
     base_router.include_router(oauth_router)
+    base_router.include_router(gmail_router)
     _app.include_router(base_router)
 
-    # Mount FastMCP HTTP app at /mcp
+    # Mount FastMCP HTTP app at root '/' to expose '/mcp/sse' correctly
     mcp_http_app = mcp.streamable_http_app()
-    _app.mount("/mcp", mcp_http_app)
+    _app.mount("/", mcp_http_app)
 
 
 def root_health_path(_app: FastAPI) -> None:
     @_app.get("/healthcheck", tags=["Health"])
     async def healthcheck() -> BaseResponse[dict]:
         return BaseResponse(data={"status": "ok"})
+
+    @_app.get("/.well-known/oauth-authorization-server")
+    @_app.get("/.well-known/openid-configuration")
+    @_app.get("/mcp/.well-known/oauth-authorization-server")
+    @_app.get("/mcp/.well-known/openid-configuration")
+    async def oauth_discovery() -> dict:
+        return {
+            "issuer": "https://accounts.google.com",
+            "authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth",
+            "token_endpoint": "https://oauth2.googleapis.com/token",
+            "userinfo_endpoint": "https://openidconnect.googleapis.com/v1/userinfo",
+            "jwks_uri": "https://www.googleapis.com/oauth2/v3/certs",
+            "response_types_supported": ["code"],
+            "subject_types_supported": ["public"],
+            "id_token_signing_alg_values_supported": ["RS256"],
+            "scopes_supported": [
+                "openid",
+                "email",
+                "profile",
+                "https://www.googleapis.com/auth/gmail.readonly",
+                "https://www.googleapis.com/auth/gmail.send",
+                "https://www.googleapis.com/auth/gmail.modify",
+                "https://www.googleapis.com/auth/gmail.labels"
+            ],
+            "token_endpoint_auth_methods_supported": ["client_secret_post", "client_secret_basic"]
+        }
 
 
 def get_app() -> FastAPI:
