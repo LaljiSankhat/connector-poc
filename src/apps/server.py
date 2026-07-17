@@ -54,7 +54,6 @@ def create_app() -> FastAPI:
     )
 
     init_routers(_app)
-    root_health_path(_app)
     start_exception_handlers(_app)
 
     return _app
@@ -68,6 +67,8 @@ def init_routers(_app: FastAPI) -> None:
     base_router = APIRouter()
     base_router.include_router(oauth_router)
     base_router.include_router(gmail_router)
+    
+    root_health_path(base_router)
     _app.include_router(base_router)
 
     # Mount FastMCP HTTP app at root '/' to expose '/mcp/sse' correctly
@@ -75,15 +76,15 @@ def init_routers(_app: FastAPI) -> None:
     _app.mount("/", mcp_http_app)
 
 
-def root_health_path(_app: FastAPI) -> None:
-    @_app.get("/healthcheck", tags=["Health"])
+def root_health_path(router: APIRouter) -> None:
+    @router.get("/healthcheck", tags=["Health"])
     async def healthcheck() -> BaseResponse[dict]:
         return BaseResponse(data={"status": "ok"})
 
-    @_app.get("/.well-known/oauth-authorization-server")
-    @_app.get("/.well-known/openid-configuration")
-    @_app.get("/mcp/.well-known/oauth-authorization-server")
-    @_app.get("/mcp/.well-known/openid-configuration")
+    @router.get("/.well-known/oauth-authorization-server", include_in_schema=False)
+    @router.get("/.well-known/openid-configuration", include_in_schema=False)
+    @router.get("/mcp/.well-known/oauth-authorization-server", include_in_schema=False)
+    @router.get("/mcp/.well-known/openid-configuration", include_in_schema=False)
     async def oauth_discovery() -> dict:
         return {
             "issuer": "https://accounts.google.com",

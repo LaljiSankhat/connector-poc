@@ -11,12 +11,12 @@ from src.config import settings
 engine_kwargs = {
     "url": settings.DATABASE_URL or "",
     "echo": settings.APP_DEBUG,
-    "pool_pre_ping": True,
-    "pool_recycle": 3600,
 }
 if settings.is_local:
     engine_kwargs["poolclass"] = NullPool
 else:
+    engine_kwargs["pool_pre_ping"] = True
+    engine_kwargs["pool_recycle"] = 3600
     engine_kwargs["pool_size"] = 10
     engine_kwargs["max_overflow"] = 20
 

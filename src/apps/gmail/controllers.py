@@ -168,3 +168,107 @@ async def list_labels(
         provider = GmailProvider(session, access_token=token)
         data = await provider.list_labels(user_id=user_id)
         return BaseResponse(data=data)
+
+
+class ReplyEmailRequest(BaseModel):
+    user_id: Optional[str] = Field(None, description="The app-level user ID (if not using direct OAuth Bearer token)")
+    body: str = Field(..., description="The plain text reply body")
+
+
+@gmail_router.post(
+    "/emails/{message_id}/reply",
+    status_code=status.HTTP_200_OK,
+    name="Reply to email",
+    description="Reply to an email thread",
+    operation_id="reply_to_email",
+)
+async def reply_to_email(
+    message_id: str,
+    request: ReplyEmailRequest,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+) -> BaseResponse[dict]:
+    token = get_access_token(credentials)
+    async with async_session() as session:
+        provider = GmailProvider(session, access_token=token)
+        sent_id = await provider.reply_to_email(
+            user_id=request.user_id,
+            message_id=message_id,
+            body=request.body,
+        )
+        return BaseResponse(data={"message_id": sent_id, "status": "sent"})
+
+
+@gmail_router.delete(
+    "/emails/{message_id}",
+    status_code=status.HTTP_200_OK,
+    name="Delete email",
+    description="Move an email to trash",
+    operation_id="delete_email",
+)
+async def delete_email(
+    message_id: str,
+    user_id: Optional[str] = Query(None, description="The app-level user ID"),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+) -> BaseResponse[dict]:
+    token = get_access_token(credentials)
+    async with async_session() as session:
+        provider = GmailProvider(session, access_token=token)
+        await provider.delete_email(user_id=user_id, message_id=message_id)
+        return BaseResponse(data={"success": True})
+
+
+@gmail_router.get(
+    "/emails/filter/important",
+    status_code=status.HTTP_200_OK,
+    name="List important emails",
+    description="List recent important emails from the user's Gmail inbox",
+    operation_id="get_important_emails",
+)
+async def get_important_emails(
+    user_id: Optional[str] = Query(None, description="The app-level user ID"),
+    limit: int = Query(10, description="Maximum number of emails to return"),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+) -> BaseResponse[List[dict]]:
+    token = get_access_token(credentials)
+    async with async_session() as session:
+        provider = GmailProvider(session, access_token=token)
+        emails = await provider.list_emails(user_id=user_id, limit=limit, label="IMPORTANT")
+        return BaseResponse(data=[email.model_dump(mode="json") for email in emails])
+
+
+@gmail_router.get(
+    "/emails/filter/unread",
+    status_code=status.HTTP_200_OK,
+    name="List unread emails",
+    description="List recent unread emails from the user's Gmail inbox",
+    operation_id="get_unread_emails",
+)
+async def get_unread_emails(
+    user_id: Optional[str] = Query(None, description="The app-level user ID"),
+    limit: int = Query(10, description="Maximum number of emails to return"),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+) -> BaseResponse[List[dict]]:
+    token = get_access_token(credentials)
+    async with async_session() as session:
+        provider = GmailProvider(session, access_token=token)
+        emails = await provider.list_emails(user_id=user_id, limit=limit, label="UNREAD")
+        return BaseResponse(data=[email.model_dump(mode="json") for email in emails])
+
+
+@gmail_router.get(
+    "/emails/filter/starred",
+    status_code=status.HTTP_200_OK,
+    name="List starred emails",
+    description="List recent starred emails from the user's Gmail inbox",
+    operation_id="get_starred_emails",
+)
+async def get_starred_emails(
+    user_id: Optional[str] = Query(None, description="The app-level user ID"),
+    limit: int = Query(10, description="Maximum number of emails to return"),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+) -> BaseResponse[List[dict]]:
+    token = get_access_token(credentials)
+    async with async_session() as session:
+        provider = GmailProvider(session, access_token=token)
+        emails = await provider.list_emails(user_id=user_id, limit=limit, label="STARRED")
+        return BaseResponse(data=[email.model_dump(mode="json") for email in emails])

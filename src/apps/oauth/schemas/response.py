@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from core.utils.schema import CamelCaseModel
+from src.core.utils.schema import CamelCaseModel
 
 
 class OAuthConnectionResponse(CamelCaseModel):

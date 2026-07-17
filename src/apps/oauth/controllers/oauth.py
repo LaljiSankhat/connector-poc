@@ -4,7 +4,9 @@ import json
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.apps.oauth.models.oauth_connection import OAuthConnection
@@ -41,39 +43,237 @@ def _connection_to_response(conn: OAuthConnection) -> OAuthConnectionResponse:
 
 @oauth_router.get(
     "/google/start",
-    status_code=status.HTTP_200_OK,
     name="Start Google OAuth",
-    description="Get the Google OAuth URL for a user",
+    description="Get the Google OAuth URL for a user or redirect directly to Google",
     operation_id="start_google_oauth",
 )
 async def start_google_oauth(
-    user_id: Annotated[str, Query(description="The app-level user ID")],
-) -> BaseResponse[OAuthStartResponse]:
+    user_id: Annotated[str | None, Query(description="The app-level user ID")] = None,
+    response_type: Annotated[str | None, Query()] = None,
+    client_id: Annotated[str | None, Query()] = None,
+    redirect_uri: Annotated[str | None, Query()] = None,
+    state: Annotated[str | None, Query()] = None,
+    scope: Annotated[str | None, Query()] = None,
+):
+    # If this is an OAuth flow redirect from ChatGPT (response_type is present)
+    if response_type == "code":
+        from urllib.parse import urlencode
+        from src.config import settings
+        
+        # Build Google authorization URL redirecting directly to Google
+        params = {
+            "client_id": settings.GOOGLE_CLIENT_ID,
+            "redirect_uri": redirect_uri or settings.GOOGLE_REDIRECT_URI,
+            "response_type": "code",
+            "scope": scope or " ".join(OAuthService.SCOPES),
+            "access_type": "offline",
+            "prompt": "consent",
+            "state": state,  # Forward ChatGPT's state
+        }
+        google_url = f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}"
+        return RedirectResponse(url=google_url)
+
+    # Otherwise, return JSON response for custom client requests
     service = OAuthService()
-    auth_url = service.build_auth_url(user_id)
+    auth_url = service.build_auth_url(user_id or "default_user")
     return BaseResponse(data=OAuthStartResponse(auth_url=auth_url))
 
 
 @oauth_router.get(
     "/google/callback",
-    status_code=status.HTTP_200_OK,
     name="Google OAuth Callback",
     description="Handle the Google OAuth callback",
     operation_id="google_oauth_callback",
 )
 async def google_callback(
-    code: Annotated[str, Query()],
-    state: Annotated[str, Query()],
+    request: Request,
     session: Annotated[AsyncSession, Depends(db_session)],
-) -> BaseResponse[OAuthCallbackResponse]:
-    service = OAuthService()
-    connection = await service.handle_callback(session, code, state)
-    return BaseResponse(
-        data=OAuthCallbackResponse(
-            message="Gmail connected successfully",
-            email=connection.provider_account_email,
+    code: Annotated[str | None, Query()] = None,
+    state: Annotated[str | None, Query()] = None,
+    error: Annotated[str | None, Query()] = None,
+) -> HTMLResponse:
+    """
+    Handles Google OAuth callback.
+    On success: shows a beautiful HTML page confirming connection.
+    On error: shows a polished error page.
+    """
+    base_html = """
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>{title}</title>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+        <style>
+            body {{
+                font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                background-color: #0b0f19;
+                color: #f3f4f6;
+                margin: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                min-height: 100vh;
+                text-align: center;
+                padding: 20px;
+                box-sizing: border-box;
+            }}
+            .card {{
+                background: rgba(255, 255, 255, 0.03);
+                backdrop-filter: blur(16px);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 24px;
+                padding: 40px 32px;
+                max-width: 440px;
+                width: 100%;
+                box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+                animation: fadeIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            }}
+            @keyframes fadeIn {{
+                from {{ opacity: 0; transform: translateY(20px); }}
+                to {{ opacity: 1; transform: translateY(0); }}
+            }}
+            .icon-container {{
+                width: 80px;
+                height: 80px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin: 0 auto 24px auto;
+            }}
+            .success-icon {{
+                background: rgba(16, 185, 129, 0.1);
+                color: #10b981;
+                border: 1px solid rgba(16, 185, 129, 0.2);
+            }}
+            .error-icon {{
+                background: rgba(239, 68, 68, 0.1);
+                color: #ef4444;
+                border: 1px solid rgba(239, 68, 68, 0.2);
+            }}
+            h2 {{
+                font-size: 24px;
+                font-weight: 600;
+                margin: 0 0 12px 0;
+            }}
+            .success-title {{
+                color: #10b981;
+            }}
+            .error-title {{
+                color: #ef4444;
+            }}
+            p {{
+                font-size: 15px;
+                color: #9ca3af;
+                line-height: 1.6;
+                margin: 0 0 24px 0;
+            }}
+            strong {{
+                color: #ffffff;
+                font-weight: 500;
+            }}
+            .btn {{
+                display: inline-block;
+                background: #2563eb;
+                color: white;
+                font-weight: 600;
+                font-size: 15px;
+                padding: 12px 24px;
+                border-radius: 12px;
+                text-decoration: none;
+                transition: all 0.2s ease;
+                box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
+            }}
+            .btn:hover {{
+                background: #1d4ed8;
+                transform: translateY(-1px);
+                box-shadow: 0 6px 16px rgba(37, 99, 235, 0.3);
+            }}
+            .btn-secondary {{
+                background: rgba(255, 255, 255, 0.08);
+                color: #f3f4f6;
+                box-shadow: none;
+            }}
+            .btn-secondary:hover {{
+                background: rgba(255, 255, 255, 0.12);
+                box-shadow: none;
+            }}
+        </style>
+    </head>
+    <body>
+        <div class="card">
+            <div class="icon-container {icon_class}">
+                {icon_svg}
+            </div>
+            <h2 class="{title_class}">{headline}</h2>
+            <p>{message}</p>
+            {action_button}
+        </div>
+    </body>
+    </html>
+    """
+
+    success_svg = """<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>"""
+    error_svg = """<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>"""
+
+    if error:
+        return HTMLResponse(
+            content=base_html.format(
+                title="Authorization Failed",
+                icon_class="error-icon",
+                icon_svg=error_svg,
+                title_class="error-title",
+                headline="Authorization Failed",
+                message=f"Google returned an error: <strong>{error}</strong>.<br>Please try connecting your account again.",
+                action_button='<a href="#" onclick="window.close()" class="btn btn-secondary">Close Window</a>'
+            ),
+            status_code=400,
         )
-    )
+
+    if not code or not state:
+        return HTMLResponse(
+            content=base_html.format(
+                title="Missing Parameters",
+                icon_class="error-icon",
+                icon_svg=error_svg,
+                title_class="error-title",
+                headline="Missing Parameters",
+                message="The authorization code or state was missing from Google callback.",
+                action_button='<a href="#" onclick="window.close()" class="btn btn-secondary">Close Window</a>'
+            ),
+            status_code=400,
+        )
+
+    try:
+        service = OAuthService()
+        connection = await service.handle_callback(session, code, state)
+        return HTMLResponse(
+            content=base_html.format(
+                title="Gmail Connected",
+                icon_class="success-icon",
+                icon_svg=success_svg,
+                title_class="success-title",
+                headline="Gmail Connected Successfully!",
+                message=f"Your Gmail account <strong>{connection.provider_account_email}</strong> is now securely connected to the MCP Connector.",
+                action_button='<a href="#" onclick="window.close()" class="btn">Return to ChatGPT</a>'
+            ),
+            status_code=200,
+        )
+    except Exception as exc:
+        return HTMLResponse(
+            content=base_html.format(
+                title="Connection Error",
+                icon_class="error-icon",
+                icon_svg=error_svg,
+                title_class="error-title",
+                headline="Connection Error",
+                message=f"An error occurred: <strong>{str(exc)}</strong>",
+                action_button='<a href="#" onclick="window.close()" class="btn btn-secondary">Close Window</a>'
+            ),
+            status_code=500,
+        )
 
 
 @oauth_router.get(
@@ -114,3 +314,34 @@ async def delete_connection(
             data=SuccessResponse(message="Connection not found"),
         )
     return BaseResponse(data=SuccessResponse(message="Connection deleted successfully"))
+
+
+@oauth_router.post(
+    "/google/token",
+    name="Google OAuth Token Proxy",
+    description="Proxy token exchange and refresh requests to Google",
+    include_in_schema=False,
+)
+async def google_token_proxy(request: Request) -> dict:
+    body = await request.body()
+    headers = dict(request.headers)
+    
+    # We should exclude the host and content-length headers when forwarding to Google
+    headers.pop("host", None)
+    headers.pop("content-length", None)
+    
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            "https://oauth2.googleapis.com/token",
+            content=body,
+            headers=headers,
+        )
+        try:
+            content_json = response.json()
+        except Exception:
+            content_json = {"error": "Invalid JSON response from Google", "details": response.text}
+            
+        return JSONResponse(
+            status_code=response.status_code,
+            content=content_json,
+        )

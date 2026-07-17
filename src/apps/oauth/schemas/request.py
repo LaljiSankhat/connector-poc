@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from core.utils.schema import CamelCaseModel
+from src.core.utils.schema import CamelCaseModel
 
 
 class OAuthStartRequest(CamelCaseModel):

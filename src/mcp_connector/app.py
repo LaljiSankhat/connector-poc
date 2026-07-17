@@ -174,3 +174,100 @@ async def list_labels(
     token = get_auth_token(ctx)
     return await tools.list_labels(user_id=user_id, access_token=token)
 
+
+@mcp.tool()
+async def reply_to_email(
+    ctx: Context,
+    message_id: str,
+    body: str,
+    user_id: str | None = None,
+) -> dict[str, str]:
+    """
+    Reply to an existing email thread.
+
+    Args:
+        message_id: The Gmail message ID to reply to.
+        body: The plain text body of the reply.
+        user_id: The app-level user ID (optional if authenticated via OAuth).
+    """
+    token = get_auth_token(ctx)
+    return await tools.reply_to_email(
+        user_id=user_id, message_id=message_id, body=body, access_token=token
+    )
+
+
+@mcp.tool()
+async def delete_email(
+    ctx: Context,
+    message_id: str,
+    user_id: str | None = None,
+) -> dict[str, bool]:
+    """
+    Move an email to trash.
+
+    Args:
+        message_id: The Gmail message ID to delete.
+        user_id: The app-level user ID (optional if authenticated via OAuth).
+    """
+    token = get_auth_token(ctx)
+    return await tools.delete_email(
+        user_id=user_id, message_id=message_id, access_token=token
+    )
+
+
+@mcp.tool()
+async def get_important_emails(
+    ctx: Context,
+    user_id: str | None = None,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    """
+    List important emails (labeled as IMPORTANT) from the user's Gmail inbox.
+
+    Args:
+        user_id: The app-level user ID (optional if authenticated via OAuth).
+        limit: Maximum number of emails to return (default 10).
+    """
+    token = get_auth_token(ctx)
+    return await tools.get_important_emails(
+        user_id=user_id, limit=limit, access_token=token
+    )
+
+
+@mcp.tool()
+async def get_unread_emails(
+    ctx: Context,
+    user_id: str | None = None,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    """
+    List unread emails (labeled as UNREAD) from the user's Gmail inbox.
+
+    Args:
+        user_id: The app-level user ID (optional if authenticated via OAuth).
+        limit: Maximum number of emails to return (default 10).
+    """
+    token = get_auth_token(ctx)
+    return await tools.get_unread_emails(
+        user_id=user_id, limit=limit, access_token=token
+    )
+
+
+@mcp.tool()
+async def get_starred_emails(
+    ctx: Context,
+    user_id: str | None = None,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    """
+    List starred/flagged emails (labeled as STARRED) from the user's Gmail inbox.
+
+    Args:
+        user_id: The app-level user ID (optional if authenticated via OAuth).
+        limit: Maximum number of emails to return (default 10).
+    """
+    token = get_auth_token(ctx)
+    return await tools.get_starred_emails(
+        user_id=user_id, limit=limit, access_token=token
+    )
+

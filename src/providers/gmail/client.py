@@ -17,7 +17,11 @@ class GmailClient:
     def _get(self, path: str, params: dict | None = None) -> dict:
         with httpx.Client() as client:
             response = client.get(f"{self.base_url}{path}", headers=self.headers, params=params)
-            response.raise_for_status()
+            try:
+                response.raise_for_status()
+            except httpx.HTTPStatusError as e:
+                print(f"GmailClient GET Error: {response.status_code} - {response.text}")
+                raise e
             return response.json()
 
     def _post(self, path: str, json: dict | None = None, data: str | None = None) -> dict:
@@ -28,13 +32,21 @@ class GmailClient:
             kwargs["content"] = data
         with httpx.Client() as client:
             response = client.post(f"{self.base_url}{path}", **kwargs)
-            response.raise_for_status()
+            try:
+                response.raise_for_status()
+            except httpx.HTTPStatusError as e:
+                print(f"GmailClient POST Error: {response.status_code} - {response.text}")
+                raise e
             return response.json()
 
     def _patch(self, path: str, json: dict) -> dict:
         with httpx.Client() as client:
             response = client.patch(f"{self.base_url}{path}", headers=self.headers, json=json)
-            response.raise_for_status()
+            try:
+                response.raise_for_status()
+            except httpx.HTTPStatusError as e:
+                print(f"GmailClient PATCH Error: {response.status_code} - {response.text}")
+                raise e
             return response.json()
 
     def get_profile(self) -> dict:
@@ -46,8 +58,8 @@ class GmailClient:
             params["labelIds"] = label
         return self._get("/users/me/messages", params=params)
 
-    def get_message(self, message_id: str) -> dict:
-        return self._get(f"/users/me/messages/{message_id}", params={"format": "full"})
+    def get_message(self, message_id: str, format: str = "full") -> dict:
+        return self._get(f"/users/me/messages/{message_id}", params={"format": format})
 
     def get_message_raw(self, message_id: str) -> str:
         data = self._get(f"/users/me/messages/{message_id}", params={"format": "raw"})
@@ -81,3 +93,39 @@ class GmailClient:
 
     def list_labels(self) -> dict:
         return self._get("/users/me/labels")
+
+    def send_reply(self, message_id: str, body: str) -> dict:
+        # Get original message details
+        orig = self.get_message(message_id)
+        thread_id = orig.get("threadId")
+        
+        # Parse headers
+        headers = {h["name"].lower(): h["value"] for h in orig.get("payload", {}).get("headers", [])}
+        
+        orig_msg_id = headers.get("message-id")
+        orig_subject = headers.get("subject", "")
+        orig_from = headers.get("from", "")
+        
+        # Determine reply recipient
+        reply_to = headers.get("reply-to") or orig_from
+        
+        # Determine subject
+        subject = orig_subject
+        if not subject.lower().startswith("re:"):
+            subject = f"Re: {subject}"
+            
+        message = MIMEMultipart("alternative")
+        message["to"] = reply_to
+        message["subject"] = subject
+        
+        if orig_msg_id:
+            message["In-Reply-To"] = orig_msg_id
+            message["References"] = orig_msg_id
+            
+        message.attach(MIMEText(body, "plain"))
+        raw = base64.urlsafe_b64encode(message.as_bytes()).decode().replace("/", "_").replace("+", "-")
+        
+        return self._post("/users/me/messages/send", data=json.dumps({"raw": raw, "threadId": thread_id}))
+
+    def trash_message(self, message_id: str) -> dict:
+        return self._post(f"/users/me/messages/{message_id}/trash")

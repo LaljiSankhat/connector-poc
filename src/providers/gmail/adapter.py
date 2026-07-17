@@ -38,7 +38,7 @@ class GmailProvider(BaseEmailProvider):
         results = []
         for msg in messages:
             try:
-                results.append(await self.get_email(user_id, msg["id"]))
+                results.append(await self.get_email(user_id, msg["id"], format="metadata"))
             except Exception:
                 continue
         return results
@@ -50,14 +50,16 @@ class GmailProvider(BaseEmailProvider):
         results = []
         for msg in messages:
             try:
-                results.append(await self.get_email(user_id, msg["id"]))
+                results.append(await self.get_email(user_id, msg["id"], format="metadata"))
             except Exception:
                 continue
         return results
 
-    async def get_email(self, user_id: str | None = None, message_id: str = "") -> EmailSchema:
+    async def get_email(
+        self, user_id: str | None = None, message_id: str = "", format: str = "full"
+    ) -> EmailSchema:
         client = await self._get_client(user_id)
-        data = client.get_message(message_id)
+        data = client.get_message(message_id, format=format)
         return self._parse_message(data)
 
     def _parse_message(self, data: dict) -> EmailSchema:
@@ -81,11 +83,12 @@ class GmailProvider(BaseEmailProvider):
                 if part.get("mimeType") == "text/plain" and "data" in part.get("body", {}):
                     body = base64.urlsafe_b64decode(part["body"]["data"].encode()).decode()
                 elif part.get("mimeType") == "text/html" and "data" in part.get("body", {}):
-                    html_body = base64.urlsafe_b64decode(part["body"]["data"].encode()).decode()
+                    # We skip HTML body to save bandwidth/payload limit for ChatGPT
+                    html_body = None
                 if part.get("filename"):
                     att = part.get("body", {})
                     attachments.append(
-                        AttachmentSchema(
+                         AttachmentSchema(
                             id=att.get("attachmentId", ""),
                             filename=part["filename"],
                             mime_type=part.get("mimeType", ""),
@@ -95,6 +98,10 @@ class GmailProvider(BaseEmailProvider):
         else:
             if payload.get("body", {}).get("data"):
                 body = base64.urlsafe_b64decode(payload["body"]["data"].encode()).decode()
+
+        # Truncate body to 5000 characters to ensure it stays within ChatGPT payload limits
+        if body:
+            body = body[:5000]
 
         internal_date = int(data.get("internalDate", "0"))
         msg_date = datetime.fromtimestamp(internal_date / 1000)
@@ -149,3 +156,18 @@ class GmailProvider(BaseEmailProvider):
         data = client.list_labels()
         labels = data.get("labels", [])
         return [l["name"] for l in labels if l["type"] == "user"]
+
+    async def reply_to_email(
+        self,
+        user_id: str | None,
+        message_id: str,
+        body: str,
+    ) -> str:
+        client = await self._get_client(user_id)
+        result = client.send_reply(message_id=message_id, body=body)
+        return result["id"]
+
+    async def delete_email(self, user_id: str | None, message_id: str) -> bool:
+        client = await self._get_client(user_id)
+        client.trash_message(message_id=message_id)
+        return True

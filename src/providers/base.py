@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from datetime import datetime
 
-from core.utils.schema import CamelCaseModel
+from src.core.utils.schema import CamelCaseModel
 
 
 class AttachmentSchema(CamelCaseModel):
@@ -67,4 +67,17 @@ class BaseEmailProvider(ABC):
 
     @abstractmethod
     async def list_labels(self, user_id: str) -> list[str]:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def reply_to_email(
+        self,
+        user_id: str | None,
+        message_id: str,
+        body: str,
+    ) -> str:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def delete_email(self, user_id: str | None, message_id: str) -> bool:
         raise NotImplementedError

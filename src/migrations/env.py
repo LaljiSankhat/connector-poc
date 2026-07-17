@@ -9,6 +9,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from src.core.db import Base
+from src.apps.oauth.models.oauth_connection import OAuthConnection  # noqa: F401
 from src.config import settings
 
 config = context.config

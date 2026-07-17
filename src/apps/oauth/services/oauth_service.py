@@ -29,6 +29,7 @@ class OAuthService:
         self.redirect_uri = settings.GOOGLE_REDIRECT_URI
 
     def build_auth_url(self, user_id: str) -> str:
+        from urllib.parse import urlencode
         state = base64.urlsafe_b64encode(
             json.dumps({"user_id": user_id, "nonce": secrets.token_hex(16)}).encode()
         ).decode()
@@ -41,39 +42,64 @@ class OAuthService:
             "prompt": "consent",
             "state": state,
         }
-        query = "&".join(f"{k}={v}" for k, v in params.items())
-        return f"https://accounts.google.com/o/oauth2/v2/auth?{query}"
+        return f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}"
 
     async def handle_callback(self, session: AsyncSession, code: str, state: str) -> OAuthConnection:
+        user_id = None
         try:
-            state_data = json.loads(base64.urlsafe_b64decode(state).decode())
-            user_id = state_data["user_id"]
-        except Exception as e:
-            raise ValueError(f"Invalid OAuth state: {e}")
+            state_data = json.loads(base64.urlsafe_b64decode(state + "==").decode())
+            user_id = state_data.get("user_id")
+        except Exception:
+            # Fallback if state is an opaque string from ChatGPT or elsewhere
+            pass
 
         token_data = await self._exchange_code_for_tokens(code)
 
         access_token = token_data["access_token"]
-        refresh_token = token_data["refresh_token"]
+        refresh_token = token_data.get("refresh_token")
 
         scopes = token_data.get("scope", "").split()
 
         profile_email = await self._get_gmail_profile(access_token)
 
-        encrypted_refresh = encrypt(refresh_token)
+        if not user_id:
+            user_id = profile_email
 
-        connection = OAuthConnection(
-            user_id=user_id,
-            provider=ProviderType.GMAIL,
-            provider_account_email=profile_email,
-            encrypted_refresh_token=encrypted_refresh,
-            access_token=access_token,
-            token_expiry=datetime.now(timezone.utc) + timedelta(seconds=token_data["expires_in"]),
-            scopes_granted=json.dumps(scopes),
-            last_used_at=datetime.now(timezone.utc),
+        # Check for existing connection and update, or create new
+        result = await session.execute(
+            select(OAuthConnection).where(
+                OAuthConnection.user_id == user_id,
+                OAuthConnection.provider == ProviderType.GMAIL,
+            )
         )
+        connection = result.scalar_one_or_none()
 
-        session.add(connection)
+        expiry = datetime.now(timezone.utc) + timedelta(seconds=token_data.get("expires_in", 3600))
+
+        if connection:
+            # Update existing connection
+            connection.provider_account_email = profile_email
+            connection.access_token = access_token
+            connection.token_expiry = expiry
+            connection.scopes_granted = json.dumps(scopes)
+            connection.last_used_at = datetime.now(timezone.utc)
+            if refresh_token:
+                connection.encrypted_refresh_token = encrypt(refresh_token)
+        else:
+            if not refresh_token:
+                raise ValueError("No refresh_token received from Google. Make sure prompt=consent and access_type=offline are set.")
+            connection = OAuthConnection(
+                user_id=user_id,
+                provider=ProviderType.GMAIL,
+                provider_account_email=profile_email,
+                encrypted_refresh_token=encrypt(refresh_token),
+                access_token=access_token,
+                token_expiry=expiry,
+                scopes_granted=json.dumps(scopes),
+                last_used_at=datetime.now(timezone.utc),
+            )
+            session.add(connection)
+
         await session.commit()
         await session.refresh(connection)
 

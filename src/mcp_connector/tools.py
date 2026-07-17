@@ -174,3 +174,88 @@ async def list_labels(
     async with async_session() as session:
         provider = GmailProvider(session, access_token=access_token)
         return await provider.list_labels(user_id)
+
+
+async def reply_to_email(
+    message_id: str,
+    body: str,
+    user_id: str | None = None,
+    access_token: str | None = None,
+) -> dict[str, str]:
+    """
+    Reply to an existing email thread.
+
+    Args:
+        message_id: The Gmail message ID to reply to.
+        body: The plain text body of the reply.
+        user_id: The app-level user ID.
+    """
+    from src.core.db import async_session
+    async with async_session() as session:
+        provider = GmailProvider(session, access_token=access_token)
+        sent_id = await provider.reply_to_email(user_id, message_id, body)
+        return {"message_id": sent_id, "status": "sent"}
+
+
+async def delete_email(
+    message_id: str,
+    user_id: str | None = None,
+    access_token: str | None = None,
+) -> dict[str, bool]:
+    """
+    Move an email to trash.
+
+    Args:
+        message_id: The Gmail message ID to delete.
+        user_id: The app-level user ID.
+    """
+    from src.core.db import async_session
+    async with async_session() as session:
+        provider = GmailProvider(session, access_token=access_token)
+        await provider.delete_email(user_id, message_id)
+        return {"success": True}
+
+
+async def get_important_emails(
+    user_id: str | None = None,
+    limit: int = 10,
+    access_token: str | None = None,
+) -> list[dict[str, Any]]:
+    """
+    List important emails (labeled as IMPORTANT) from the user's Gmail inbox.
+    """
+    from src.core.db import async_session
+    async with async_session() as session:
+        provider = GmailProvider(session, access_token=access_token)
+        emails = await provider.list_emails(user_id, limit=limit, label="IMPORTANT")
+        return [email.model_dump(mode="json") for email in emails]
+
+
+async def get_unread_emails(
+    user_id: str | None = None,
+    limit: int = 10,
+    access_token: str | None = None,
+) -> list[dict[str, Any]]:
+    """
+    List unread emails (labeled as UNREAD) from the user's Gmail inbox.
+    """
+    from src.core.db import async_session
+    async with async_session() as session:
+        provider = GmailProvider(session, access_token=access_token)
+        emails = await provider.list_emails(user_id, limit=limit, label="UNREAD")
+        return [email.model_dump(mode="json") for email in emails]
+
+
+async def get_starred_emails(
+    user_id: str | None = None,
+    limit: int = 10,
+    access_token: str | None = None,
+) -> list[dict[str, Any]]:
+    """
+    List starred/flagged emails (labeled as STARRED) from the user's Gmail inbox.
+    """
+    from src.core.db import async_session
+    async with async_session() as session:
+        provider = GmailProvider(session, access_token=access_token)
+        emails = await provider.list_emails(user_id, limit=limit, label="STARRED")
+        return [email.model_dump(mode="json") for email in emails]
