@@ -4,6 +4,7 @@ import base64
 import json
 import secrets
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
 
 import httpx
 from sqlalchemy import select
@@ -29,7 +30,6 @@ class OAuthService:
         self.redirect_uri = settings.GOOGLE_REDIRECT_URI
 
     def build_auth_url(self, user_id: str) -> str:
-        from urllib.parse import urlencode
         state = base64.urlsafe_b64encode(
             json.dumps({"user_id": user_id, "nonce": secrets.token_hex(16)}).encode()
         ).decode()
@@ -43,6 +43,7 @@ class OAuthService:
             "state": state,
         }
         return f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}"
+
 
     async def handle_callback(self, session: AsyncSession, code: str, state: str) -> OAuthConnection:
         user_id = None

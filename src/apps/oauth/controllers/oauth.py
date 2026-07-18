@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from typing import Annotated
+from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -9,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.config import settings
 from src.apps.oauth.models.oauth_connection import OAuthConnection
 from src.apps.oauth.schemas.request import ConnectionDeleteRequest
 from src.apps.oauth.schemas.response import (
@@ -57,9 +59,6 @@ async def start_google_oauth(
 ):
     # If this is an OAuth flow redirect from ChatGPT (response_type is present)
     if response_type == "code":
-        from urllib.parse import urlencode
-        from src.config import settings
-        
         # Build Google authorization URL redirecting directly to Google
         params = {
             "client_id": settings.GOOGLE_CLIENT_ID,
@@ -72,6 +71,7 @@ async def start_google_oauth(
         }
         google_url = f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}"
         return RedirectResponse(url=google_url)
+
 
     # Otherwise, return JSON response for custom client requests
     service = OAuthService()

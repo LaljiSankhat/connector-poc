@@ -12,6 +12,7 @@ from src.core.types import ProviderType
 from src.core.utils.schema import CamelCaseModel
 from src.providers.base import AttachmentSchema, BaseEmailProvider, EmailSchema
 from src.mcp_connector.token_broker import TokenBroker
+from src.providers.gmail.client import GmailClient
 
 
 class GmailProvider(BaseEmailProvider):
@@ -26,8 +27,8 @@ class GmailProvider(BaseEmailProvider):
             if not user_id:
                 raise ValueError("Either user_id or access_token must be provided")
             token = await self.broker.get_valid_access_token(user_id, ProviderType.GMAIL)
-        from src.providers.gmail.client import GmailClient
         return GmailClient(token)
+
 
     async def list_emails(
         self, user_id: str | None = None, limit: int = 10, label: str | None = None

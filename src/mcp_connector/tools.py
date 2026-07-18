@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from src.core.db import async_session
 from src.mcp_connector.token_broker import TokenBroker
 from src.providers.gmail.adapter import GmailProvider
 
@@ -23,7 +24,6 @@ async def list_emails(
     Returns:
         List of email objects with id, thread_id, from, to, subject, date, snippet, labels.
     """
-    from src.core.db import async_session
     async with async_session() as session:
         provider = GmailProvider(session, access_token=access_token)
         emails = await provider.list_emails(user_id, limit=limit, label=label)
@@ -47,7 +47,6 @@ async def search_emails(
     Returns:
         List of matching email objects.
     """
-    from src.core.db import async_session
     async with async_session() as session:
         provider = GmailProvider(session, access_token=access_token)
         emails = await provider.search_emails(user_id, query=query, limit=limit)
@@ -69,7 +68,6 @@ async def get_email(
     Returns:
         Full email object including body and attachments.
     """
-    from src.core.db import async_session
     async with async_session() as session:
         provider = GmailProvider(session, access_token=access_token)
         email = await provider.get_email(user_id, message_id)
@@ -99,7 +97,6 @@ async def send_email(
     Returns:
         Dict with the sent message ID.
     """
-    from src.core.db import async_session
     async with async_session() as session:
         provider = GmailProvider(session, access_token=access_token)
         message_id = await provider.send_email(
@@ -128,7 +125,6 @@ async def mark_read(
     Returns:
         Dict with success status.
     """
-    from src.core.db import async_session
     async with async_session() as session:
         provider = GmailProvider(session, access_token=access_token)
         await provider.mark_read(user_id, message_id)
@@ -150,7 +146,6 @@ async def mark_unread(
     Returns:
         Dict with success status.
     """
-    from src.core.db import async_session
     async with async_session() as session:
         provider = GmailProvider(session, access_token=access_token)
         await provider.mark_unread(user_id, message_id)
@@ -170,7 +165,6 @@ async def list_labels(
     Returns:
         List of label names.
     """
-    from src.core.db import async_session
     async with async_session() as session:
         provider = GmailProvider(session, access_token=access_token)
         return await provider.list_labels(user_id)
@@ -190,7 +184,6 @@ async def reply_to_email(
         body: The plain text body of the reply.
         user_id: The app-level user ID.
     """
-    from src.core.db import async_session
     async with async_session() as session:
         provider = GmailProvider(session, access_token=access_token)
         sent_id = await provider.reply_to_email(user_id, message_id, body)
@@ -209,7 +202,6 @@ async def delete_email(
         message_id: The Gmail message ID to delete.
         user_id: The app-level user ID.
     """
-    from src.core.db import async_session
     async with async_session() as session:
         provider = GmailProvider(session, access_token=access_token)
         await provider.delete_email(user_id, message_id)
@@ -224,7 +216,6 @@ async def get_important_emails(
     """
     List important emails (labeled as IMPORTANT) from the user's Gmail inbox.
     """
-    from src.core.db import async_session
     async with async_session() as session:
         provider = GmailProvider(session, access_token=access_token)
         emails = await provider.list_emails(user_id, limit=limit, label="IMPORTANT")
@@ -239,7 +230,6 @@ async def get_unread_emails(
     """
     List unread emails (labeled as UNREAD) from the user's Gmail inbox.
     """
-    from src.core.db import async_session
     async with async_session() as session:
         provider = GmailProvider(session, access_token=access_token)
         emails = await provider.list_emails(user_id, limit=limit, label="UNREAD")
@@ -254,7 +244,6 @@ async def get_starred_emails(
     """
     List starred/flagged emails (labeled as STARRED) from the user's Gmail inbox.
     """
-    from src.core.db import async_session
     async with async_session() as session:
         provider = GmailProvider(session, access_token=access_token)
         emails = await provider.list_emails(user_id, limit=limit, label="STARRED")

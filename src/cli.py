@@ -5,10 +5,12 @@ import subprocess
 from pathlib import Path
 
 import typer
+import uvicorn
 from rich.console import Console
 from rich.progress import Progress
 
 from src.config import settings
+from src.apps.server import get_app
 
 project_root = Path(__file__).parent.parent.resolve()
 os.environ["PYTHONPATH"] = str(project_root)
@@ -29,15 +31,11 @@ def run(
     port: int = typer.Option(settings.APP_PORT, help="Port to bind to"),
     reload: bool = typer.Option(settings.APP_DEBUG, help="Enable auto-reload"),
 ) -> None:
-    import os
-    import uvicorn
-
     # Resolve project root (parent of src/)
     project_root = Path(__file__).parent.parent.resolve()
     os.chdir(project_root)
     os.environ["PYTHONPATH"] = str(project_root)
 
-    from src.apps.server import get_app
     uvicorn.run(
         "src.apps.server:get_app",
         host=host,
@@ -46,13 +44,6 @@ def run(
         factory=True,
     )
 
-
-@app.command(name="mcp")
-def run_mcp() -> None:
-    """Run the MCP STDIO server (deprecated — use `python main.py run` for HTTP+SSE)."""
-    import asyncio
-    from src.mcp_connector.app import mcp
-    asyncio.run(mcp.run())
 
 
 @app.command()
@@ -87,26 +78,6 @@ def rollback() -> None:
     )
     console.print("[green]Rollback complete[/green]")
 
-
-@app.command()
-def startapp(name: str) -> None:
-    console.print(f"[yellow]Scaffolding app: {name}[/yellow]")
-
-    app_dir = Path(__file__).parent / "apps" / name
-    if app_dir.exists():
-        console.print(f"[red]App '{name}' already exists[/red]")
-        raise typer.Exit(1)
-
-    for subdir in ["controllers", "schemas", "models", "services"]:
-        (app_dir / subdir).mkdir(parents=True)
-
-    (app_dir / "__init__.py").touch()
-    (app_dir / "controllers" / "__init__.py").touch()
-    (app_dir / "schemas" / "__init__.py").touch()
-    (app_dir / "models" / "__init__.py").touch()
-    (app_dir / "services" / "__init__.py").touch()
-
-    console.print(f"[green]App '{name}' scaffolded at {app_dir}[/green]")
 
 
 if __name__ == "__main__":

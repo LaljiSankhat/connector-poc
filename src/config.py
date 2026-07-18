@@ -42,14 +42,8 @@ class Settings(BaseSettings):
     DATABASE_URL: str | None = None
     PUBLIC_URL: str | None = None
 
-    REDIS_URL: str = "redis://localhost:6379/0"
-
     ENCRYPTION_KEY: str = "dev-encryption-key-change-in-production"
 
-    JWT_SECRET_KEY: str = "dev-jwt-secret-change-in-production"
-    JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXP: int = 3600
-    REFRESH_TOKEN_EXP: int = 86400
 
     GOOGLE_CLIENT_ID: str = "placeholder-google-client-id"
     GOOGLE_CLIENT_SECRET: str = "placeholder-google-client-secret"
