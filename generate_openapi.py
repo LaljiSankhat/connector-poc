@@ -1,3 +1,4 @@
+import copy
 import json
 import yaml
 from pathlib import Path
@@ -12,52 +13,62 @@ from src.apps.server import get_app
 from src.config import settings
 
 app = get_app()
-openapi_schema = app.openapi()
+raw_schema = app.openapi()
 
-# Filter paths to only include gmail routes
-filtered_paths = {}
-for path, methods in openapi_schema.get("paths", {}).items():
-    if path.startswith("/gmail"):
-        filtered_paths[path] = methods
+docs_dir = Path(__file__).parent / "docs"
+docs_dir.mkdir(exist_ok=True)
 
-# Update schema
-openapi_schema["paths"] = filtered_paths
+server_url = settings.PUBLIC_URL if settings.PUBLIC_URL else "http://localhost:8081"
 
-# Remove tags other than Gmail
-openapi_schema["tags"] = [tag for tag in openapi_schema.get("tags", []) if tag.get("name") == "Gmail"]
-
-# Set public servers
-if settings.PUBLIC_URL:
-    openapi_schema["servers"] = [{"url": settings.PUBLIC_URL, "description": "Public base URL"}]
-else:
-    openapi_schema["servers"] = [{"url": "http://localhost:8081", "description": "Local base URL"}]
-
-# Configure security definitions
-openapi_schema["components"] = openapi_schema.get("components", {})
-openapi_schema["components"]["securitySchemes"] = {
+# ---------------------------------------------------------------------------
+# 1. Generate Gmail Schema
+# ---------------------------------------------------------------------------
+gmail_schema = copy.deepcopy(raw_schema)
+gmail_schema["paths"] = {
+    path: methods for path, methods in raw_schema.get("paths", {}).items() if path.startswith("/gmail")
+}
+gmail_schema["tags"] = [tag for tag in raw_schema.get("tags", []) if tag.get("name") == "Gmail"]
+gmail_schema["servers"] = [{"url": server_url, "description": "Base URL"}]
+gmail_schema["components"] = gmail_schema.get("components", {})
+gmail_schema["components"]["securitySchemes"] = {
     "bearerAuth": {
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Provide the Google OAuth access token directly as Bearer token"
+        "description": "Provide the Google OAuth access token directly as Bearer token",
     }
 }
+gmail_schema["security"] = [{"bearerAuth": []}]
 
-# Apply security globally to all endpoints
-openapi_schema["security"] = [{"bearerAuth": []}]
+with open(docs_dir / "openapi_chatgpt_schema.json", "w") as f:
+    json.dump(gmail_schema, f, indent=2)
+with open(docs_dir / "openapi_chatgpt_schema.yaml", "w") as f:
+    yaml.dump(gmail_schema, f, sort_keys=False)
+print("Generated Gmail schemas (openapi_chatgpt_schema.json / yaml)")
 
-# Ensure output directory exists
-docs_dir = Path(__file__).parent / "docs"
-docs_dir.mkdir(exist_ok=True)
+# ---------------------------------------------------------------------------
+# 2. Generate Outlook Schema
+# ---------------------------------------------------------------------------
+outlook_schema = copy.deepcopy(raw_schema)
+outlook_schema["paths"] = {
+    path: methods for path, methods in raw_schema.get("paths", {}).items() if path.startswith("/outlook")
+}
+outlook_schema["tags"] = [tag for tag in raw_schema.get("tags", []) if tag.get("name") == "Outlook"]
+outlook_schema["servers"] = [{"url": server_url, "description": "Base URL"}]
+outlook_schema["components"] = outlook_schema.get("components", {})
+outlook_schema["components"]["securitySchemes"] = {
+    "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Provide the Microsoft OAuth access token directly as Bearer token",
+    }
+}
+outlook_schema["security"] = [{"bearerAuth": []}]
 
-# Save as JSON
-json_path = docs_dir / "openapi_chatgpt_schema.json"
-with open(json_path, "w") as f:
-    json.dump(openapi_schema, f, indent=2)
-print(f"Generated {json_path}")
+with open(docs_dir / "openapi_chatgpt_outlook_schema.json", "w") as f:
+    json.dump(outlook_schema, f, indent=2)
+with open(docs_dir / "openapi_chatgpt_outlook_schema.yaml", "w") as f:
+    yaml.dump(outlook_schema, f, sort_keys=False)
+print("Generated Outlook schemas (openapi_chatgpt_outlook_schema.json / yaml)")
 
-# Save as YAML
-yaml_path = docs_dir / "openapi_chatgpt_schema.yaml"
-with open(yaml_path, "w") as f:
-    yaml.dump(openapi_schema, f, sort_keys=False)
-print(f"Generated {yaml_path}")

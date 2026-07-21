@@ -19,7 +19,9 @@ from src.apps.oauth.schemas.response import (
     OAuthStartResponse,
 )
 from src.apps.oauth.services.oauth_service import OAuthService
+from src.apps.oauth.services.microsoft_oauth_service import MicrosoftOAuthService
 from src.core.db import db_session
+
 from src.core.utils.schema import BaseResponse, SuccessResponse
 
 oauth_router = APIRouter(prefix="/auth", tags=["OAuth"])
@@ -345,3 +347,155 @@ async def google_token_proxy(request: Request) -> dict:
             status_code=response.status_code,
             content=content_json,
         )
+
+
+@oauth_router.get(
+    "/microsoft/start",
+    name="Start Microsoft OAuth",
+    description="Get the Microsoft OAuth URL for a user or redirect directly to Microsoft",
+    operation_id="start_microsoft_oauth",
+)
+async def start_microsoft_oauth(
+    user_id: Annotated[str | None, Query(description="The app-level user ID")] = None,
+    response_type: Annotated[str | None, Query()] = None,
+    client_id: Annotated[str | None, Query()] = None,
+    redirect_uri: Annotated[str | None, Query()] = None,
+    state: Annotated[str | None, Query()] = None,
+    scope: Annotated[str | None, Query()] = None,
+):
+    if response_type == "code":
+        params = {
+            "client_id": settings.MICROSOFT_CLIENT_ID,
+            "redirect_uri": redirect_uri or settings.MICROSOFT_REDIRECT_URI,
+            "response_type": "code",
+            "scope": scope or " ".join(MicrosoftOAuthService.SCOPES),
+            "response_mode": "query",
+            "state": state,
+        }
+        tenant = settings.MICROSOFT_TENANT_ID or "common"
+        ms_url = f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize?{urlencode(params)}"
+        return RedirectResponse(url=ms_url)
+
+    service = MicrosoftOAuthService()
+    auth_url = service.build_auth_url(user_id or "default_user")
+    return BaseResponse(data=OAuthStartResponse(auth_url=auth_url))
+
+
+@oauth_router.get(
+    "/microsoft/callback",
+    name="Microsoft OAuth Callback",
+    description="Handle the Microsoft OAuth callback",
+    operation_id="microsoft_oauth_callback",
+)
+async def microsoft_callback(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(db_session)],
+    code: Annotated[str | None, Query()] = None,
+    state: Annotated[str | None, Query()] = None,
+    error: Annotated[str | None, Query()] = None,
+) -> HTMLResponse:
+    base_html = """
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>{title}</title>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+        <style>
+            body {{ font-family: 'Inter', sans-serif; background-color: #0b0f19; color: #f3f4f6; margin: 0; display: flex; align-items: center; justify-content: center; min-height: 100vh; text-align: center; padding: 20px; }}
+            .card {{ background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 24px; padding: 40px 32px; max-width: 440px; width: 100%; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3); }}
+            .icon-container {{ width: 80px; height: 80px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 24px auto; }}
+            .success-icon {{ background: rgba(16, 185, 129, 0.1); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.2); }}
+            .error-icon {{ background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.2); }}
+            h2 {{ font-size: 24px; font-weight: 600; margin: 0 0 12px 0; }}
+            .success-title {{ color: #10b981; }}
+            .error-title {{ color: #ef4444; }}
+            p {{ font-size: 15px; color: #9ca3af; line-height: 1.6; margin: 0 0 24px 0; }}
+            strong {{ color: #ffffff; font-weight: 500; }}
+            .btn {{ display: inline-block; background: #2563eb; color: white; font-weight: 600; font-size: 15px; padding: 12px 24px; border-radius: 12px; text-decoration: none; }}
+        </style>
+    </head>
+    <body>
+        <div class="card">
+            <div class="icon-container {icon_class}">
+                {icon_svg}
+            </div>
+            <h2 class="{title_class}">{headline}</h2>
+            <p>{message}</p>
+            {action_button}
+        </div>
+    </body>
+    </html>
+    """
+    success_svg = """<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>"""
+    error_svg = """<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>"""
+
+    if error:
+        return HTMLResponse(
+            content=base_html.format(
+                title="Authorization Failed", icon_class="error-icon", icon_svg=error_svg, title_class="error-title",
+                headline="Authorization Failed", message=f"Microsoft returned an error: <strong>{error}</strong>.",
+                action_button='<a href="#" onclick="window.close()" class="btn">Close Window</a>'
+            ), status_code=400,
+        )
+
+    if not code or not state:
+        return HTMLResponse(
+            content=base_html.format(
+                title="Missing Parameters", icon_class="error-icon", icon_svg=error_svg, title_class="error-title",
+                headline="Missing Parameters", message="The authorization code or state was missing.",
+                action_button='<a href="#" onclick="window.close()" class="btn">Close Window</a>'
+            ), status_code=400,
+        )
+
+    try:
+        service = MicrosoftOAuthService()
+        connection = await service.handle_callback(session, code, state)
+        return HTMLResponse(
+            content=base_html.format(
+                title="Outlook Connected", icon_class="success-icon", icon_svg=success_svg, title_class="success-title",
+                headline="Outlook Connected Successfully!",
+                message=f"Your Outlook account <strong>{connection.provider_account_email}</strong> is now securely connected.",
+                action_button='<a href="#" onclick="window.close()" class="btn">Return to ChatGPT</a>'
+            ), status_code=200,
+        )
+    except Exception as exc:
+        return HTMLResponse(
+            content=base_html.format(
+                title="Connection Error", icon_class="error-icon", icon_svg=error_svg, title_class="error-title",
+                headline="Connection Error", message=f"An error occurred: <strong>{str(exc)}</strong>",
+                action_button='<a href="#" onclick="window.close()" class="btn">Close Window</a>'
+            ), status_code=500,
+        )
+
+
+@oauth_router.post(
+    "/microsoft/token",
+    name="Microsoft OAuth Token Proxy",
+    description="Proxy token exchange and refresh requests to Microsoft",
+    include_in_schema=False,
+)
+async def microsoft_token_proxy(request: Request) -> dict:
+    body = await request.body()
+    headers = dict(request.headers)
+    headers.pop("host", None)
+    headers.pop("content-length", None)
+    tenant = settings.MICROSOFT_TENANT_ID or "common"
+
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
+            content=body,
+            headers=headers,
+        )
+        try:
+            content_json = response.json()
+        except Exception:
+            content_json = {"error": "Invalid JSON response from Microsoft", "details": response.text}
+
+        return JSONResponse(
+            status_code=response.status_code,
+            content=content_json,
+        )
+

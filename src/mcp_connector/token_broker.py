@@ -42,22 +42,35 @@ class TokenBroker:
     async def _refresh(self, connection: OAuthConnection) -> str:
         refresh_token = decrypt(connection.encrypted_refresh_token)
 
+        if connection.provider == ProviderType.OUTLOOK:
+            token_url = f"https://login.microsoftonline.com/{settings.MICROSOFT_TENANT_ID or 'common'}/oauth2/v2.0/token"
+            data = {
+                "client_id": settings.MICROSOFT_CLIENT_ID,
+                "client_secret": settings.MICROSOFT_CLIENT_SECRET,
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            }
+        else:
+            token_url = "https://oauth2.googleapis.com/token"
+            data = {
+                "client_id": settings.GOOGLE_CLIENT_ID,
+                "client_secret": settings.GOOGLE_CLIENT_SECRET,
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            }
+
         async with httpx.AsyncClient() as client:
             response = await client.post(
-                "https://oauth2.googleapis.com/token",
-                data={
-                    "client_id": self.client_id,
-                    "client_secret": self.client_secret,
-                    "refresh_token": refresh_token,
-                    "grant_type": "refresh_token",
-                },
+                token_url,
+                data=data,
             )
 
         if response.status_code == 400:
-            raise PermissionError("Token refresh failed. Please reconnect your Gmail account.")
+            raise PermissionError(f"Token refresh failed for {connection.provider}. Please reconnect your account.")
 
         response.raise_for_status()
         token_data = response.json()
+
 
         connection.access_token = token_data["access_token"]
         connection.token_expiry = datetime.now(timezone.utc) + timedelta(

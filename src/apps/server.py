@@ -13,8 +13,10 @@ from src.core.utils.schema import BaseResponse
 from src.mcp_connector.app import mcp
 from src.apps.oauth.controllers import oauth_router
 from src.apps.gmail import gmail_router
+from src.apps.outlook import outlook_router
 
 logger = logging.getLogger("uvicorn")
+
 
 
 @contextlib.asynccontextmanager
@@ -65,6 +67,8 @@ def init_routers(_app: FastAPI) -> None:
     base_router = APIRouter()
     base_router.include_router(oauth_router)
     base_router.include_router(gmail_router)
+    base_router.include_router(outlook_router)
+
     
     root_health_path(base_router)
     _app.include_router(base_router)

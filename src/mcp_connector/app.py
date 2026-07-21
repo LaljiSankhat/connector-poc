@@ -8,8 +8,10 @@ from mcp.server.streamable_http import TransportSecuritySettings
 
 from src.config import settings
 from src.mcp_connector import tools
+from src.mcp_connector import outlook_tools
 
 logger = logging.getLogger("uvicorn")
+
 
 # Parse public URL host to whitelist it
 allowed_hosts = ["localhost", "127.0.0.1", "0.0.0.0"]
@@ -270,4 +272,120 @@ async def get_starred_emails(
     return await tools.get_starred_emails(
         user_id=user_id, limit=limit, access_token=token
     )
+
+
+# ---------------------------------------------------------------------------
+# Outlook MCP Tools
+# ---------------------------------------------------------------------------
+
+@mcp.tool()
+async def list_outlook_emails(
+    ctx: Context,
+    user_id: str | None = None,
+    limit: int = 10,
+    label: str | None = None,
+) -> list[dict[str, Any]]:
+    """List recent emails from the user's Outlook inbox."""
+    token = get_auth_token(ctx)
+    return await outlook_tools.list_outlook_emails(user_id=user_id, limit=limit, label=label, access_token=token)
+
+
+@mcp.tool()
+async def search_outlook_emails(
+    ctx: Context,
+    query: str,
+    user_id: str | None = None,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    """Search emails in the user's Outlook inbox."""
+    token = get_auth_token(ctx)
+    return await outlook_tools.search_outlook_emails(user_id=user_id, query=query, limit=limit, access_token=token)
+
+
+@mcp.tool()
+async def get_outlook_email(
+    ctx: Context,
+    message_id: str,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """Get a single Outlook email by message ID."""
+    token = get_auth_token(ctx)
+    return await outlook_tools.get_outlook_email(user_id=user_id, message_id=message_id, access_token=token)
+
+
+@mcp.tool()
+async def send_outlook_email(
+    ctx: Context,
+    to: str,
+    subject: str,
+    body: str,
+    user_id: str | None = None,
+    cc: str | None = None,
+    bcc: str | None = None,
+) -> dict[str, str]:
+    """Send an email from the user's Outlook account."""
+    token = get_auth_token(ctx)
+    return await outlook_tools.send_outlook_email(
+        user_id=user_id, to=to, subject=subject, body=body, cc=cc, bcc=bcc, access_token=token
+    )
+
+
+@mcp.tool()
+async def mark_outlook_read(
+    ctx: Context,
+    message_id: str,
+    user_id: str | None = None,
+) -> dict[str, bool]:
+    """Mark an Outlook email as read."""
+    token = get_auth_token(ctx)
+    return await outlook_tools.mark_outlook_read(user_id=user_id, message_id=message_id, access_token=token)
+
+
+@mcp.tool()
+async def mark_outlook_unread(
+    ctx: Context,
+    message_id: str,
+    user_id: str | None = None,
+) -> dict[str, bool]:
+    """Mark an Outlook email as unread."""
+    token = get_auth_token(ctx)
+    return await outlook_tools.mark_outlook_unread(user_id=user_id, message_id=message_id, access_token=token)
+
+
+@mcp.tool()
+async def list_outlook_folders(
+    ctx: Context,
+    user_id: str | None = None,
+) -> list[str]:
+    """List all Outlook mail folders."""
+    token = get_auth_token(ctx)
+    return await outlook_tools.list_outlook_folders(user_id=user_id, access_token=token)
+
+
+@mcp.tool()
+async def reply_to_outlook_email(
+    ctx: Context,
+    message_id: str,
+    body: str,
+    user_id: str | None = None,
+) -> dict[str, str]:
+    """Reply to an existing Outlook email thread."""
+    token = get_auth_token(ctx)
+    return await outlook_tools.reply_to_outlook_email(
+        user_id=user_id, message_id=message_id, body=body, access_token=token
+    )
+
+
+@mcp.tool()
+async def delete_outlook_email(
+    ctx: Context,
+    message_id: str,
+    user_id: str | None = None,
+) -> dict[str, bool]:
+    """Move an Outlook email to deleted items."""
+    token = get_auth_token(ctx)
+    return await outlook_tools.delete_outlook_email(
+        user_id=user_id, message_id=message_id, access_token=token
+    )
+
 

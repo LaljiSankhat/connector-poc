@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str = "placeholder-google-client-secret"
     GOOGLE_REDIRECT_URI: str = "http://localhost:8080/auth/google/callback"
 
+    MICROSOFT_CLIENT_ID: str = "placeholder-microsoft-client-id"
+    MICROSOFT_CLIENT_SECRET: str = "placeholder-microsoft-client-secret"
+    MICROSOFT_TENANT_ID: str = "common"
+    MICROSOFT_REDIRECT_URI: str = "http://localhost:8080/auth/microsoft/callback"
+
+
     SENTRY_SDK_DSN: str | None = None
 
     @field_validator("DATABASE_URL", mode="before")

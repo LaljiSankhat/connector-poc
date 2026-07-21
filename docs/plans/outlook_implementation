@@ -1,0 +1,196 @@
+# Implementation Plan: Outlook / Microsoft 365 Email Support
+
+## Decision: Integrate in the Same Repository
+
+**Integrate Outlook into the same codebase.** Here is why this is clearly the right call:
+
+- The `BaseEmailProvider` abstract class already exists in `src/providers/base.py` — it was designed for exactly this kind of expansion.
+- The `ProviderType` enum in `src/core/types.py` already has `OUTLOOK = "outlook"` defined.
+- The `OAuthConnection` database model stores a `provider` column and handles token storage for any provider.
+- The `TokenBroker` is generic and will work for Microsoft tokens with minor parameterization.
+- Maintaining two separate repos for what is essentially the same backend pattern is an operational burden (two deployments, two ngrok tunnels, two Custom GPTs, duplicate DB schema, duplicate core utilities).
+
+---
+
+## Open Questions
+
+> [!IMPORTANT]
+> **Question 1**: For the Custom GPT, the ChatGPT OAuth configuration only supports **one** OAuth provider per Action/GPT. This is a platform limitation from OpenAI.
+>
+> **Two viable approaches to handle both Gmail and Outlook in one GPT:**
+>
+> **Option A — Two Separate Actions in One Custom GPT** *(Recommended)*
+> Create two separate Actions inside the same Custom GPT:
+> - Action 1: Uses Google OAuth → calls `/gmail/*` endpoints
+> - Action 2: Uses Microsoft OAuth → calls `/outlook/*` endpoints
+>
+> The GPT will independently ask the user to log in to both Google and Microsoft when it needs to use either service. The user authorizes both once, and the GPT remembers each.
+>
+> **Option B — Single OAuth via our own "Unified OAuth" server**
+> We build a custom authorization page that shows the user a choice: "Sign in with Google" or "Sign in with Microsoft". Our server acts as the OAuth server from ChatGPT's perspective. More engineering work, but a more seamless UX.
+>
+> **Which approach do you prefer?** The plan below assumes **Option A (Two Actions)** as it's the fastest and most reliable to implement.
+
+---
+
+## Proposed Changes
+
+### Phase 1: Microsoft Azure App Registration
+*(Configuration only — no code changes)*
+
+1. Register an App in [Azure Portal](https://portal.azure.com) → **Azure Active Directory** → **App registrations**.
+2. Enable the following **Microsoft Graph** permissions:
+   - `Mail.Read`, `Mail.ReadWrite`, `Mail.Send`, `offline_access`, `User.Read`
+3. Configure redirect URIs for ChatGPT OAuth callback (`https://oauth.webhook.actions.schema.org/`).
+4. Get the **Client ID** (Application ID) and **Client Secret**.
+
+---
+
+### Phase 2: Environment Configuration
+
+#### [MODIFY] [.env](file:///d:/wl/connector-poc/.env) & [.env.example](file:///d:/wl/connector-poc/.env.example)
+Add new Outlook/Microsoft credentials block:
+```env
+# Microsoft OAuth (Outlook)
+MICROSOFT_CLIENT_ID=<your-azure-app-client-id>
+MICROSOFT_CLIENT_SECRET=<your-azure-app-client-secret>
+MICROSOFT_TENANT_ID=common
+```
+
+#### [MODIFY] [src/config.py](file:///d:/wl/connector-poc/src/config.py)
+Add the three new settings fields to the `Settings` class.
+
+---
+
+### Phase 3: Microsoft OAuth Flow
+
+#### [NEW] `src/apps/oauth/services/microsoft_oauth_service.py`
+Mirrors `OAuthService` but uses Microsoft's OAuth endpoints:
+- **Authorization URL**: `https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize`
+- **Token URL**: `https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token`
+- Encodes state, handles the callback, and persists `OAuthConnection` with `provider = ProviderType.OUTLOOK`.
+
+#### [MODIFY] [src/apps/oauth/controllers/oauth.py](file:///d:/wl/connector-poc/src/apps/oauth/controllers/oauth.py)
+Add three new Outlook-equivalent routes (mirrors of the Google routes):
+- `GET /auth/microsoft/start` — Builds and redirects to the Microsoft authorization URL.
+- `GET /auth/microsoft/callback` — Receives code + state from Microsoft, exchanges for tokens, saves to DB.
+- `POST /auth/microsoft/token` — Token proxy for ChatGPT's second Action (Microsoft token exchange).
+
+---
+
+### Phase 4: Outlook Provider Implementation
+
+#### [NEW] `src/providers/outlook/` directory containing:
+
+**`client.py`** — Low-level Microsoft Graph API wrapper:
+- Calls `https://graph.microsoft.com/v1.0/me/messages`
+- Handles pagination, MIME message construction for sending/replying
+- Maps MS Graph message format (different from Gmail's JSON) into raw data
+
+**`adapter.py`** — Business logic layer:
+- Extends `BaseEmailProvider` (same interface as `GmailProvider`)
+- Converts MS Graph message objects → `EmailSchema` (shared schema, no changes needed)
+- Truncates bodies, strips HTML — same as Gmail adapter
+- Gets token via `TokenBroker` using `ProviderType.OUTLOOK`
+
+---
+
+### Phase 5: REST API Endpoints for Outlook
+
+#### [NEW] `src/apps/outlook/` directory:
+
+**`controllers.py`** — Mirrors `src/apps/gmail/controllers.py` but:
+- Uses `OutlookProvider` instead of `GmailProvider`
+- Routes prefixed with `/outlook/*` (e.g. `GET /outlook/emails`, `POST /outlook/emails/send`)
+- All routes are identical in structure and signature — just different provider
+
+#### [MODIFY] [src/apps/server.py](file:///d:/wl/connector-poc/src/apps/server.py)
+Register the new `outlook_router` in `init_routers()`.
+
+---
+
+### Phase 6: MCP Tools for Outlook
+
+#### [NEW] `src/mcp_connector/outlook_tools.py`
+Mirrors `tools.py` but instantiates `OutlookProvider`. Functions:
+- `list_outlook_emails`, `search_outlook_emails`, `get_outlook_email`
+- `send_outlook_email`, `mark_outlook_read`, `mark_outlook_unread`
+- `reply_to_outlook_email`, `delete_outlook_email`
+
+#### [MODIFY] [src/mcp_connector/app.py](file:///d:/wl/connector-poc/src/mcp_connector/app.py)
+Register new `@mcp.tool()` decorators for all Outlook tools. Tools will be distinguishable by name (e.g., `list_outlook_emails` vs `list_emails`).
+
+---
+
+### Phase 7: OpenAPI Schema Generation
+
+#### [MODIFY] [generate_openapi.py](file:///d:/wl/connector-poc/generate_openapi.py)
+Update the filter to include **both** `/gmail/*` and `/outlook/*` routes.
+Generate **two** schema files:
+- `docs/openapi_chatgpt_schema_gmail.yaml` — For the Gmail Action
+- `docs/openapi_chatgpt_schema_outlook.yaml` — For the Outlook Action
+
+---
+
+### Phase 8: Token Broker — No Changes Needed
+
+The `TokenBroker` in `src/mcp_connector/token_broker.py` already works generically:
+- It queries by `user_id + provider`
+- The refresh token URL and `client_id`/`client_secret` are the only differences
+- Solution: Parameterize `_refresh()` to call Microsoft token endpoint when `provider == OUTLOOK`
+
+---
+
+## Final File Inventory
+
+```
+src/
+├── apps/
+│   ├── oauth/
+│   │   ├── controllers/
+│   │   │   └── oauth.py              [MODIFY] — add /auth/microsoft/* routes
+│   │   └── services/
+│   │       ├── oauth_service.py      [MODIFY] — rename to google_oauth_service.py
+│   │       └── microsoft_oauth_service.py  [NEW]
+│   ├── gmail/
+│   │   └── controllers.py            [NO CHANGE]
+│   └── outlook/                      [NEW]
+│       ├── __init__.py
+│       └── controllers.py
+├── providers/
+│   ├── base.py                       [NO CHANGE]
+│   ├── gmail/                        [NO CHANGE]
+│   └── outlook/                      [NEW]
+│       ├── __init__.py
+│       ├── client.py
+│       └── adapter.py
+├── mcp_connector/
+│   ├── app.py                        [MODIFY] — register outlook tools
+│   ├── token_broker.py               [MODIFY] — parameterize Microsoft token refresh
+│   ├── tools.py                      [NO CHANGE]
+│   └── outlook_tools.py              [NEW]
+├── config.py                         [MODIFY] — add MICROSOFT_* settings
+└── core/
+    └── types.py                      [NO CHANGE] — OUTLOOK already defined
+
+.env                                  [MODIFY] — add MICROSOFT_* vars
+.env.example                          [MODIFY] — add MICROSOFT_* vars
+generate_openapi.py                   [MODIFY] — generate two schemas
+docs/
+└── outlook_setup_guide.md            [NEW]
+```
+
+---
+
+## Verification Plan
+
+### Automated
+- Server starts without errors with new settings.
+- `GET /healthcheck` returns 200.
+- All existing Gmail routes still work (no regression).
+
+### Manual
+1. Trigger `GET /auth/microsoft/start` → redirects to Microsoft login.
+2. Complete Microsoft login → success page shown → token stored in DB with `provider=outlook`.
+3. Call `GET /outlook/emails?user_id=test@outlook.com` with Bearer token → returns email list.
+4. Configure second Action in Custom GPT using Outlook schema + Microsoft OAuth details → authorize in ChatGPT → ask "List my Outlook emails" → GPT calls the right endpoint.

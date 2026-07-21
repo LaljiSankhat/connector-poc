@@ -6,8 +6,8 @@
   },
   "servers": [
     {
-      "url": "https://unwise-submucronated-nathan.ngrok-free.dev",
-      "description": "Public base URL"
+      "url": "https://shadiness-unstylish-armrest.ngrok-free.dev",
+      "description": "Base URL"
     }
   ],
   "paths": {
@@ -1061,6 +1061,32 @@
         ],
         "title": "ReplyEmailRequest"
       },
+      "ReplyOutlookEmailRequest": {
+        "properties": {
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id",
+            "description": "The app-level user ID (if not using direct OAuth Bearer token)"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body",
+            "description": "The plain text body of the reply"
+          }
+        },
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "title": "ReplyOutlookEmailRequest"
+      },
       "SendEmailRequest": {
         "properties": {
           "user_id": {
@@ -1122,6 +1148,68 @@
           "body"
         ],
         "title": "SendEmailRequest"
+      },
+      "SendOutlookEmailRequest": {
+        "properties": {
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id",
+            "description": "The app-level user ID (if not using direct OAuth Bearer token)"
+          },
+          "to": {
+            "type": "string",
+            "title": "To",
+            "description": "Recipient email address"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject",
+            "description": "Email subject line"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body",
+            "description": "Email plain text body"
+          },
+          "cc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cc",
+            "description": "Optional CC recipient"
+          },
+          "bcc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bcc",
+            "description": "Optional BCC recipient"
+          }
+        },
+        "type": "object",
+        "required": [
+          "to",
+          "subject",
+          "body"
+        ],
+        "title": "SendOutlookEmailRequest"
       },
       "SuccessResponse": {
         "properties": {
