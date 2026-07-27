@@ -5,7 +5,7 @@ from typing import Annotated
 from urllib.parse import urlencode
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status, Header
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +20,10 @@ from src.apps.oauth.schemas.response import (
 )
 from src.apps.oauth.services.oauth_service import OAuthService
 from src.apps.oauth.services.microsoft_oauth_service import MicrosoftOAuthService
+from src.apps.oauth.dependencies import require_custom_gate
+from src.apps.oauth.services.custom_gate_service import CustomGateService
+from src.core.exceptions import UnauthorizedError, BadRequestError
+from src.constants import CUSTOM_AUTH_REQUIRED
 from src.core.db import db_session
 
 from src.core.utils.schema import BaseResponse, SuccessResponse
@@ -45,6 +49,62 @@ def _connection_to_response(conn: OAuthConnection) -> OAuthConnectionResponse:
     )
 
 
+
+@oauth_router.get(
+    "/custom/callback",
+    name="Custom OAuth Gate Callback",
+    description="Handle callback from Custom OAuth Service and redirect to original Google/Microsoft start",
+)
+async def custom_callback(
+    code: str,
+    state: str,
+):
+    import base64
+    try:
+        original_params = json.loads(base64.urlsafe_b64decode(state.encode()).decode())
+    except Exception:
+        raise BadRequestError("Invalid state parameter")
+
+    oauth_url = settings.CUSTOM_OAUTH_URL or "http://localhost:8083"
+    base_url = settings.PUBLIC_URL or "http://localhost:8082"
+    custom_callback_uri = f"{base_url.rstrip('/')}/auth/custom/callback"
+
+    async with httpx.AsyncClient() as client:
+        token_url = f"{oauth_url.rstrip('/')}/oauth/token"
+        data = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "client_id": settings.CUSTOM_OAUTH_CLIENT_ID,
+            "client_secret": settings.CUSTOM_OAUTH_CLIENT_SECRET,
+            "redirect_uri": custom_callback_uri,
+        }
+        r = await client.post(token_url, data=data)
+        if r.status_code != 200:
+            raise UnauthorizedError("Failed to authenticate with Custom OAuth Service")
+        
+        token_res = r.json()
+        custom_token = token_res.get("access_token")
+
+    provider = original_params.get("provider", "google")
+    target_path = f"/auth/{provider}/start"
+    
+    # Rebuild the original query parameters and add custom_token
+    params = {
+        "custom_token": custom_token,
+        "response_type": original_params.get("response_type"),
+        "client_id": original_params.get("client_id"),
+        "redirect_uri": original_params.get("redirect_uri"),
+        "state": original_params.get("state"),
+        "scope": original_params.get("scope"),
+    }
+    
+    # Filter out None values
+    params = {k: v for k, v in params.items() if v is not None}
+    
+    redirect_url = f"{base_url.rstrip('/')}{target_path}?{urlencode(params)}"
+    return RedirectResponse(url=redirect_url)
+
+
 @oauth_router.get(
     "/google/start",
     name="Start Google OAuth",
@@ -58,7 +118,50 @@ async def start_google_oauth(
     redirect_uri: Annotated[str | None, Query()] = None,
     state: Annotated[str | None, Query()] = None,
     scope: Annotated[str | None, Query()] = None,
+    custom_token: Annotated[str | None, Query()] = None,
+    authorization: Annotated[str | None, Header()] = None,
+    gate_service: Annotated[CustomGateService, Depends()] = None,
 ):
+    # Verify Custom OAuth gate first
+    token = None
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ")[1]
+    elif custom_token:
+        token = custom_token
+
+    is_verified = False
+    if token:
+        try:
+            await gate_service.verify_gate(token)
+            is_verified = True
+        except Exception:
+            pass
+
+    if not is_verified:
+        if response_type == "code":
+            # Browser redirect flow -> Redirect user to Custom OAuth Service to login
+            original_params = {
+                "provider": "google",
+                "response_type": response_type,
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "state": state,
+                "scope": scope,
+            }
+            import base64
+            from urllib.parse import quote_plus
+            encoded_state = base64.urlsafe_b64encode(json.dumps(original_params).encode()).decode()
+            
+            base_url = settings.PUBLIC_URL or "http://localhost:8082"
+            custom_callback = f"{base_url.rstrip('/')}/auth/custom/callback"
+            
+            oauth_url = settings.CUSTOM_OAUTH_URL or "http://localhost:8083"
+            redirect_url = f"{oauth_url.rstrip('/')}/oauth/authorize?client_id={settings.CUSTOM_OAUTH_CLIENT_ID}&redirect_uri={quote_plus(custom_callback)}&response_type=code&state={encoded_state}"
+            return RedirectResponse(url=redirect_url)
+        else:
+            # API background call -> Raise 401 Unauthorized
+            raise UnauthorizedError(CUSTOM_AUTH_REQUIRED)
+
     # If this is an OAuth flow redirect from ChatGPT (response_type is present)
     if response_type == "code":
         # Build Google authorization URL redirecting directly to Google
@@ -73,7 +176,6 @@ async def start_google_oauth(
         }
         google_url = f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}"
         return RedirectResponse(url=google_url)
-
 
     # Otherwise, return JSON response for custom client requests
     service = OAuthService()
@@ -362,7 +464,50 @@ async def start_microsoft_oauth(
     redirect_uri: Annotated[str | None, Query()] = None,
     state: Annotated[str | None, Query()] = None,
     scope: Annotated[str | None, Query()] = None,
+    custom_token: Annotated[str | None, Query()] = None,
+    authorization: Annotated[str | None, Header()] = None,
+    gate_service: Annotated[CustomGateService, Depends()] = None,
 ):
+    # Verify Custom OAuth gate first
+    token = None
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ")[1]
+    elif custom_token:
+        token = custom_token
+
+    is_verified = False
+    if token:
+        try:
+            await gate_service.verify_gate(token)
+            is_verified = True
+        except Exception:
+            pass
+
+    if not is_verified:
+        if response_type == "code":
+            # Browser redirect flow -> Redirect user to Custom OAuth Service to login
+            original_params = {
+                "provider": "microsoft",
+                "response_type": response_type,
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "state": state,
+                "scope": scope,
+            }
+            import base64
+            from urllib.parse import quote_plus
+            encoded_state = base64.urlsafe_b64encode(json.dumps(original_params).encode()).decode()
+            
+            base_url = settings.PUBLIC_URL or "http://localhost:8082"
+            custom_callback = f"{base_url.rstrip('/')}/auth/custom/callback"
+            
+            oauth_url = settings.CUSTOM_OAUTH_URL or "http://localhost:8083"
+            redirect_url = f"{oauth_url.rstrip('/')}/oauth/authorize?client_id={settings.CUSTOM_OAUTH_CLIENT_ID}&redirect_uri={quote_plus(custom_callback)}&response_type=code&state={encoded_state}"
+            return RedirectResponse(url=redirect_url)
+        else:
+            # API background call -> Raise 401 Unauthorized
+            raise UnauthorizedError(CUSTOM_AUTH_REQUIRED)
+
     if response_type == "code":
         params = {
             "client_id": settings.MICROSOFT_CLIENT_ID,

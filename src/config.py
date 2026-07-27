@@ -44,6 +44,12 @@ class Settings(BaseSettings):
 
     ENCRYPTION_KEY: str = "dev-encryption-key-change-in-production"
 
+    CUSTOM_OAUTH_JWT_SECRET: str = "dev-encryption-key-change-in-production"
+    CUSTOM_OAUTH_ALLOWED_USERS_TABLE_ENABLED: bool = True
+    CUSTOM_OAUTH_URL: str = "http://localhost:8083"
+    CUSTOM_OAUTH_CLIENT_ID: str = "my-app-client-id"
+    CUSTOM_OAUTH_CLIENT_SECRET: str = "my-app-client-secret-change-me"
+
 
     GOOGLE_CLIENT_ID: str = "placeholder-google-client-id"
     GOOGLE_CLIENT_SECRET: str = "placeholder-google-client-secret"
