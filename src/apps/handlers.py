@@ -47,6 +47,22 @@ def start_exception_handlers(app: FastAPI) -> None:
             content={"status": "error", "code": exc.status_code, "message": exc.message},
         )
 
+    @app.exception_handler(PermissionError)
+    async def permission_exception_handler(
+        request: Request, exc: PermissionError
+    ) -> JSONResponse:
+        base_url = settings.PUBLIC_URL or str(request.base_url).rstrip("/")
+        auth_url = f"{base_url}/auth/custom/start"
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content={
+                "status": "error",
+                "code": 401,
+                "message": f"{str(exc)}. Please instruct the user to authenticate by visiting: {auth_url}",
+                "auth_url": auth_url,
+            },
+        )
+
     @app.exception_handler(Exception)
     async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         logger.exception("Unhandled exception")

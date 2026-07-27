@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: gmail-mcp-connector
+  title: CustomGPT
   version: 0.1.0
 servers:
-- url: https://shadiness-unstylish-armrest.ngrok-free.dev
+- url: https://unwise-submucronated-nathan.ngrok-free.dev
   description: Base URL
 paths:
   /outlook/emails:

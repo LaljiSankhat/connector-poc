@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     ENCRYPTION_KEY: str = "dev-encryption-key-change-in-production"
 
 
+    CUSTOM_OAUTH_ADMIN_KEY: str = "admin123"
+    CUSTOM_OAUTH_SESSION_TTL_SECONDS: int = 600
+
     GOOGLE_CLIENT_ID: str = "placeholder-google-client-id"
     GOOGLE_CLIENT_SECRET: str = "placeholder-google-client-secret"
     GOOGLE_REDIRECT_URI: str = "http://localhost:8080/auth/google/callback"

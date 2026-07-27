@@ -18,8 +18,7 @@ class OutlookProvider(BaseEmailProvider):
     async def _get_client(self, user_id: str | None = None) -> OutlookClient:
         token = self.access_token
         if not token:
-            if not user_id:
-                raise ValueError("Either user_id or access_token must be provided")
+            user_id = user_id or "default_user"
             token = await self.broker.get_valid_access_token(user_id, ProviderType.OUTLOOK)
         return OutlookClient(token)
 

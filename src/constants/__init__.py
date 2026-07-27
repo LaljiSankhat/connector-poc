@@ -1,5 +1,5 @@
 # Re-export all constants for single import
-from constants.messages import *
+from src.constants.messages import *
 
 __all__ = [
     "SOMETHING_WENT_WRONG",

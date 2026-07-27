@@ -72,3 +72,21 @@ with open(docs_dir / "openapi_chatgpt_outlook_schema.yaml", "w") as f:
     yaml.dump(outlook_schema, f, sort_keys=False)
 print("Generated Outlook schemas (openapi_chatgpt_outlook_schema.json / yaml)")
 
+# ---------------------------------------------------------------------------
+# 3. Generate Unified (Gmail + Outlook) Schema
+# ---------------------------------------------------------------------------
+unified_schema = copy.deepcopy(raw_schema)
+unified_schema["paths"] = {
+    path: methods for path, methods in raw_schema.get("paths", {}).items()
+    if path.startswith("/gmail") or path.startswith("/outlook") or path == "/auth/login-url"
+}
+unified_schema["tags"] = [tag for tag in raw_schema.get("tags", []) if tag.get("name") in ["Gmail", "Outlook", "OAuth"]]
+unified_schema["servers"] = [{"url": server_url, "description": "Base URL"}]
+unified_schema["security"] = []
+
+with open(docs_dir / "openapi_chatgpt_unified_schema.json", "w") as f:
+    json.dump(unified_schema, f, indent=2)
+with open(docs_dir / "openapi_chatgpt_unified_schema.yaml", "w") as f:
+    yaml.dump(unified_schema, f, sort_keys=False)
+print("Generated Unified schemas (openapi_chatgpt_unified_schema.json / yaml)")
+
