@@ -111,11 +111,11 @@ Next to the Schema box, click **Authentication** (default is "None") and change 
 
 | Field | Value / Configuration |
 | :--- | :--- |
-| **Client ID** | *(Paste the Client ID from Google Cloud Console)* |
-| **Client Secret** | *(Paste the Client Secret from Google Cloud Console)* |
-| **Authorization URL** | `https://shadiness-unstylish-armrest.ngrok-free.dev/auth/google/start` |
-| **Token URL** | `https://shadiness-unstylish-armrest.ngrok-free.dev/auth/google/token` |
-| **Scope** | `openid email profile https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.labels` |
+| **Client ID** | `my-app-client-id` *(or value of CUSTOM_OAUTH_CLIENT_ID)* |
+| **Client Secret** | `my-app-client-secret-change-me` *(or value of CUSTOM_OAUTH_CLIENT_SECRET)* |
+| **Authorization URL** | `https://shadiness-unstylish-armrest.ngrok-free.dev/oauth/authorize` |
+| **Token URL** | `https://shadiness-unstylish-armrest.ngrok-free.dev/oauth/token` |
+| **Scope** | `openid email` |
 | **Token Exchange Method** | Select **Default (POST request)** or **POST body** |
 
 Click **Save** in the Authentication modal.

@@ -5,7 +5,7 @@ from typing import Annotated
 from urllib.parse import urlencode
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status, Header
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +23,10 @@ from src.apps.oauth.services.microsoft_oauth_service import MicrosoftOAuthServic
 from src.core.db import db_session
 
 from src.core.utils.schema import BaseResponse, SuccessResponse
+from src.apps.oauth.dependencies import require_custom_gate
+from src.apps.oauth.services.custom_gate_service import CustomGateService
+from src.core.exceptions import UnauthorizedError, BadRequestError
+from src.constants import CUSTOM_AUTH_REQUIRED
 
 oauth_router = APIRouter(prefix="/auth", tags=["OAuth"])
 
@@ -58,24 +62,90 @@ async def start_google_oauth(
     redirect_uri: Annotated[str | None, Query()] = None,
     state: Annotated[str | None, Query()] = None,
     scope: Annotated[str | None, Query()] = None,
+    custom_token: Annotated[str | None, Query()] = None,
+    authorization: Annotated[str | None, Header()] = None,
+    gate_service: Annotated[CustomGateService, Depends()] = None,
 ):
+    import logging
+    logger = logging.getLogger(__name__)
+    logger.info(f"[GOOGLE_START] received: user_id={user_id}, response_type={response_type}, client_id={client_id}, redirect_uri={redirect_uri}, state={state[:50] if state else 'None'}..., custom_token={custom_token[:20] if custom_token else 'None'}...")
+    # Verify Custom OAuth gate first
+    token = None
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ")[1]
+        logger.info("[GOOGLE_START] custom token extracted from Authorization header")
+    elif custom_token:
+        token = custom_token
+        logger.info("[GOOGLE_START] custom token extracted from query params")
+
+    is_verified = False
+    if token:
+        try:
+            await gate_service.verify_gate(token)
+            is_verified = True
+            logger.info("[GOOGLE_START] custom token verified successfully")
+        except Exception as e:
+            logger.warning(f"[GOOGLE_START] custom token verification failed: {e}")
+            pass
+
+    if not is_verified:
+        if response_type == "code":
+            # Browser redirect flow -> Redirect user to Custom OAuth Service to login
+            original_params = {
+                "provider": "google",
+                "response_type": response_type,
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "state": state,
+                "scope": scope,
+            }
+            import base64
+            from urllib.parse import quote_plus
+            encoded_state = base64.urlsafe_b64encode(json.dumps(original_params).encode()).decode()
+            
+            base_url = settings.PUBLIC_URL or "http://localhost:8082"
+            custom_callback = f"{base_url.rstrip('/')}/auth/custom/callback"
+            
+            # Use self-contained oauth_url (or settings.CUSTOM_OAUTH_URL)
+            oauth_url = settings.CUSTOM_OAUTH_URL or base_url
+            redirect_url = f"{oauth_url.rstrip('/')}/oauth/authorize?client_id={settings.CUSTOM_OAUTH_CLIENT_ID}&redirect_uri={quote_plus(custom_callback)}&response_type=code&state={encoded_state}"
+            logger.info(f"[GOOGLE_START] Redirecting unverified user to Custom OAuth Service: {redirect_url}")
+            return RedirectResponse(url=redirect_url)
+        else:
+            # API background call -> Raise 401 Unauthorized
+            logger.warning("[GOOGLE_START] API background call with missing/invalid token. Raising 401 Unauthorized.")
+            raise UnauthorizedError(CUSTOM_AUTH_REQUIRED)
+
     # If this is an OAuth flow redirect from ChatGPT (response_type is present)
     if response_type == "code":
-        # Build Google authorization URL redirecting directly to Google
+        # Forward flow with custom token: redirect to Google using our callback redirect URL,
+        # storing the ChatGPT details inside the state parameter.
+        base_url = settings.PUBLIC_URL or "http://localhost:8082"
+        my_redirect_uri = f"{base_url.rstrip('/')}/auth/google/callback"
+
+        import base64
+        state_data = {
+            "chatgpt_redirect_uri": redirect_uri,
+            "chatgpt_state": state,
+            "custom_token": custom_token,
+        }
+        provider_state = base64.urlsafe_b64encode(json.dumps(state_data).encode()).decode()
+
         params = {
             "client_id": settings.GOOGLE_CLIENT_ID,
-            "redirect_uri": redirect_uri or settings.GOOGLE_REDIRECT_URI,
+            "redirect_uri": my_redirect_uri,
             "response_type": "code",
-            "scope": scope or " ".join(OAuthService.SCOPES),
+            "scope": " ".join(OAuthService.SCOPES),
             "access_type": "offline",
             "prompt": "consent",
-            "state": state,  # Forward ChatGPT's state
+            "state": provider_state,
         }
         google_url = f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}"
+        logger.info(f"[GOOGLE_START] Redirecting verified user to Google OAuth: {google_url}")
         return RedirectResponse(url=google_url)
 
-
     # Otherwise, return JSON response for custom client requests
+    logger.info("[GOOGLE_START] Returning JSON response with auth URL for custom client")
     service = OAuthService()
     auth_url = service.build_auth_url(user_id or "default_user")
     return BaseResponse(data=OAuthStartResponse(auth_url=auth_url))
@@ -93,12 +163,82 @@ async def google_callback(
     code: Annotated[str | None, Query()] = None,
     state: Annotated[str | None, Query()] = None,
     error: Annotated[str | None, Query()] = None,
+    gate_service: Annotated[CustomGateService, Depends()] = None,
 ) -> HTMLResponse:
     """
     Handles Google OAuth callback.
-    On success: shows a beautiful HTML page confirming connection.
-    On error: shows a polished error page.
+    On success: redirects back to ChatGPT if it was a Custom GPT authorization flow,
+    otherwise shows a beautiful HTML page confirming connection.
+    On error: redirects back to ChatGPT with error parameters or shows a polished error page.
     """
+    import logging
+    logger = logging.getLogger(__name__)
+    logger.info(f"[GOOGLE_CALLBACK] incoming callback parameters: code={code[:20] if code else 'None'}..., state={state[:50] if state else 'None'}..., error={error}")
+    # 1. Try to unpack the state parameter to see if it is a ChatGPT Custom OAuth flow
+    chatgpt_redirect_uri = None
+    chatgpt_state = None
+    custom_token_val = None
+
+    if state:
+        try:
+            import base64
+            # Decrypt/decode the state parameter
+            decoded_state = json.loads(base64.urlsafe_b64decode(state.encode()).decode())
+            chatgpt_redirect_uri = decoded_state.get("chatgpt_redirect_uri")
+            chatgpt_state = decoded_state.get("chatgpt_state")
+            custom_token_val = decoded_state.get("custom_token")
+            logger.info(f"[GOOGLE_CALLBACK] decoded state: chatgpt_redirect_uri={chatgpt_redirect_uri}, chatgpt_state={chatgpt_state[:50] if chatgpt_state else 'None'}..., custom_token={custom_token_val[:20] if custom_token_val else 'None'}...")
+        except Exception as e:
+            logger.error(f"[GOOGLE_CALLBACK] failed to decode state: {e}")
+            pass
+
+    # Handle ChatGPT callback redirect flow
+    if chatgpt_redirect_uri:
+        # Avoid 308 redirect from chat.openai.com to chatgpt.com
+        chatgpt_redirect_uri = chatgpt_redirect_uri.replace("chat.openai.com", "chatgpt.com")
+        logger.info(f"[GOOGLE_CALLBACK] ChatGPT flow detected, redirect target: {chatgpt_redirect_uri}")
+        if error:
+            logger.warning(f"[GOOGLE_CALLBACK] redirecting back with error={error}")
+            params = {"error": "access_denied", "error_description": f"Google error: {error}", "state": chatgpt_state}
+            return RedirectResponse(url=f"{chatgpt_redirect_uri}?{urlencode(params)}")
+        if not code or not custom_token_val:
+            logger.warning(f"[GOOGLE_CALLBACK] redirecting back with missing parameters: code={'present' if code else 'missing'}, custom_token={'present' if custom_token_val else 'missing'}")
+            params = {"error": "invalid_request", "error_description": "Missing authorization code or custom token", "state": chatgpt_state}
+            return RedirectResponse(url=f"{chatgpt_redirect_uri}?{urlencode(params)}")
+        try:
+            # Verify custom token
+            payload = await gate_service.verify_gate(custom_token_val)
+            email = payload.get("email")
+            if not email:
+                raise ValueError("Email not found in verified custom token")
+            logger.info(f"[GOOGLE_CALLBACK] custom token verified for email={email}")
+
+            service = OAuthService()
+            base_url = settings.PUBLIC_URL or "http://localhost:8082"
+            my_redirect_uri = f"{base_url.rstrip('/')}/auth/google/callback"
+            
+            # Exchange Google code using our server redirect URI and save it under email as user_id
+            logger.info(f"[GOOGLE_CALLBACK] Exchanging Google code, using callback redirect_uri={my_redirect_uri}")
+            await service.handle_callback(
+                session,
+                code,
+                state,
+                redirect_uri=my_redirect_uri,
+                user_id=email
+            )
+            logger.info("[GOOGLE_CALLBACK] Google token exchange and connection storage successful")
+            
+            # Redirect back to ChatGPT with our custom token as the authorization code
+            params = {"code": custom_token_val, "state": chatgpt_state}
+            redirect_target = f"{chatgpt_redirect_uri}?{urlencode(params)}"
+            logger.info(f"[GOOGLE_CALLBACK] Final Redirect target for ChatGPT: {redirect_target}")
+            return RedirectResponse(url=redirect_target)
+        except Exception as exc:
+            logger.error(f"[GOOGLE_CALLBACK] Error during code exchange/verification: {exc}")
+            params = {"error": "server_error", "error_description": str(exc), "state": chatgpt_state}
+            return RedirectResponse(url=f"{chatgpt_redirect_uri}?{urlencode(params)}")
+
+    # Otherwise, fallback to the standard success/error HTML templates
     base_html = """
     <!DOCTYPE html>
     <html lang="en">
@@ -325,7 +465,10 @@ async def delete_connection(
     include_in_schema=False,
 )
 async def google_token_proxy(request: Request) -> dict:
+    import logging
+    logger = logging.getLogger(__name__)
     body = await request.body()
+    logger.info(f"[GOOGLE_TOKEN_PROXY] incoming body: {body.decode(errors='replace')[:200]}")
     headers = dict(request.headers)
     
     # We should exclude the host and content-length headers when forwarding to Google
@@ -338,15 +481,83 @@ async def google_token_proxy(request: Request) -> dict:
             content=body,
             headers=headers,
         )
+        logger.info(f"[GOOGLE_TOKEN_PROXY] Google response: status={response.status_code}")
         try:
             content_json = response.json()
         except Exception:
+            logger.warning(f"[GOOGLE_TOKEN_PROXY] Google returned non-JSON: {response.text}")
             content_json = {"error": "Invalid JSON response from Google", "details": response.text}
             
         return JSONResponse(
             status_code=response.status_code,
             content=content_json,
         )
+
+
+@oauth_router.get(
+    "/custom/callback",
+    name="Custom OAuth Gate Callback",
+    description="Handle callback from Custom OAuth Service and redirect to original Google/Microsoft start",
+)
+async def custom_callback(
+    code: str,
+    state: str,
+):
+    import logging
+    logger = logging.getLogger(__name__)
+    import base64
+    try:
+        original_params = json.loads(base64.urlsafe_b64decode(state.encode()).decode())
+        logger.info(f"[CUSTOM_CALLBACK] decoded state: {original_params}")
+    except Exception as e:
+        logger.error(f"[CUSTOM_CALLBACK] failed to decode state: {e}")
+        raise BadRequestError("Invalid state parameter")
+
+    base_url = settings.PUBLIC_URL or "http://localhost:8082"
+    custom_callback_uri = f"{base_url.rstrip('/')}/auth/custom/callback"
+
+    async with httpx.AsyncClient() as client:
+        token_url = f"{base_url.rstrip('/')}/oauth/token"
+        data = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "client_id": settings.CUSTOM_OAUTH_CLIENT_ID,
+            "client_secret": settings.CUSTOM_OAUTH_CLIENT_SECRET,
+            "redirect_uri": custom_callback_uri,
+        }
+        r = await client.post(token_url, data=data)
+        if r.status_code != 200:
+            logger.error(f"[CUSTOM_CALLBACK] OAuth token exchange failed: status={r.status_code}, response={r.text}")
+            raise UnauthorizedError("Failed to authenticate with Custom OAuth Service")
+
+        token_res = r.json()
+        custom_token = token_res.get("access_token")
+
+    provider = original_params.get("provider", "google")
+    target_path = f"/auth/{provider}/start"
+
+    # Normalize legacy chat.openai.com domain to chatgpt.com
+    raw_redirect_uri = original_params.get("redirect_uri", "")
+    normalized_redirect_uri = raw_redirect_uri.replace("chat.openai.com", "chatgpt.com")
+    logger.info(f"[CUSTOM_CALLBACK] provider={provider}, raw_redirect_uri={raw_redirect_uri}, normalized={normalized_redirect_uri}")
+
+    # Rebuild the original query parameters and add custom_token
+    params = {
+        "custom_token": custom_token,
+        "response_type": original_params.get("response_type"),
+        "client_id": original_params.get("client_id"),
+        "redirect_uri": normalized_redirect_uri,
+        "state": original_params.get("state"),
+        "scope": original_params.get("scope"),
+        "tenant": original_params.get("tenant"),
+    }
+
+    # Filter out None values
+    params = {k: v for k, v in params.items() if v is not None}
+
+    redirect_url = f"{base_url.rstrip('/')}{target_path}?{urlencode(params)}"
+    logger.info(f"[CUSTOM_CALLBACK] redirecting to: {redirect_url}")
+    return RedirectResponse(url=redirect_url)
 
 
 @oauth_router.get(
@@ -362,20 +573,90 @@ async def start_microsoft_oauth(
     redirect_uri: Annotated[str | None, Query()] = None,
     state: Annotated[str | None, Query()] = None,
     scope: Annotated[str | None, Query()] = None,
+    custom_token: Annotated[str | None, Query()] = None,
+    tenant: Annotated[str | None, Query()] = None,
+    authorization: Annotated[str | None, Header()] = None,
+    gate_service: Annotated[CustomGateService, Depends()] = None,
 ):
+    import logging
+    logger = logging.getLogger(__name__)
+    logger.info(f"[MICROSOFT_START] received: user_id={user_id}, response_type={response_type}, client_id={client_id}, redirect_uri={redirect_uri}, state={state[:50] if state else 'None'}..., custom_token={custom_token[:20] if custom_token else 'None'}...")
+    # Verify Custom OAuth gate first
+    token = None
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ")[1]
+        logger.info("[MICROSOFT_START] custom token extracted from Authorization header")
+    elif custom_token:
+        token = custom_token
+        logger.info("[MICROSOFT_START] custom token extracted from query params")
+
+    is_verified = False
+    if token:
+        try:
+            await gate_service.verify_gate(token)
+            is_verified = True
+            logger.info("[MICROSOFT_START] custom token verified successfully")
+        except Exception as e:
+            logger.warning(f"[MICROSOFT_START] custom token verification failed: {e}")
+            pass
+
+    if not is_verified:
+        if response_type == "code":
+            # Browser redirect flow -> Redirect user to Custom OAuth Service to login
+            original_params = {
+                "provider": "microsoft",
+                "response_type": response_type,
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "state": state,
+                "scope": scope,
+            }
+            import base64
+            from urllib.parse import quote_plus
+            encoded_state = base64.urlsafe_b64encode(json.dumps(original_params).encode()).decode()
+            
+            base_url = settings.PUBLIC_URL or "http://localhost:8082"
+            custom_callback = f"{base_url.rstrip('/')}/auth/custom/callback"
+            
+            # Use self-contained oauth_url (or settings.CUSTOM_OAUTH_URL)
+            oauth_url = settings.CUSTOM_OAUTH_URL or base_url
+            redirect_url = f"{oauth_url.rstrip('/')}/oauth/authorize?client_id={settings.CUSTOM_OAUTH_CLIENT_ID}&redirect_uri={quote_plus(custom_callback)}&response_type=code&state={encoded_state}"
+            logger.info(f"[MICROSOFT_START] Redirecting unverified user to Custom OAuth Service: {redirect_url}")
+            return RedirectResponse(url=redirect_url)
+        else:
+            # API background call -> Raise 401 Unauthorized
+            logger.warning("[MICROSOFT_START] API background call with missing/invalid token. Raising 401 Unauthorized.")
+            raise UnauthorizedError(CUSTOM_AUTH_REQUIRED)
+
     if response_type == "code":
+        # Forward flow with custom token: redirect to Microsoft using our callback redirect URL,
+        # storing the ChatGPT details inside the state parameter.
+        base_url = settings.PUBLIC_URL or "http://localhost:8082"
+        my_redirect_uri = f"{base_url.rstrip('/')}/auth/microsoft/callback"
+        
+        import base64
+        state_data = {
+            "chatgpt_redirect_uri": redirect_uri,
+            "chatgpt_state": state,
+            "custom_token": custom_token,
+        }
+        provider_state = base64.urlsafe_b64encode(json.dumps(state_data).encode()).decode()
+
         params = {
             "client_id": settings.MICROSOFT_CLIENT_ID,
-            "redirect_uri": redirect_uri or settings.MICROSOFT_REDIRECT_URI,
+            "redirect_uri": my_redirect_uri,
             "response_type": "code",
-            "scope": scope or " ".join(MicrosoftOAuthService.SCOPES),
+            "scope": " ".join(MicrosoftOAuthService.SCOPES),
             "response_mode": "query",
-            "state": state,
+            "state": provider_state,
+            "prompt": "select_account",
         }
-        tenant = settings.MICROSOFT_TENANT_ID or "common"
-        ms_url = f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize?{urlencode(params)}"
+        target_tenant = tenant or settings.MICROSOFT_TENANT_ID or "common"
+        ms_url = f"https://login.microsoftonline.com/{target_tenant}/oauth2/v2.0/authorize?{urlencode(params)}"
+        logger.info(f"[MICROSOFT_START] Redirecting verified user to Microsoft OAuth: {ms_url}")
         return RedirectResponse(url=ms_url)
 
+    logger.info("[MICROSOFT_START] Returning JSON response with auth URL for custom client")
     service = MicrosoftOAuthService()
     auth_url = service.build_auth_url(user_id or "default_user")
     return BaseResponse(data=OAuthStartResponse(auth_url=auth_url))
@@ -393,7 +674,75 @@ async def microsoft_callback(
     code: Annotated[str | None, Query()] = None,
     state: Annotated[str | None, Query()] = None,
     error: Annotated[str | None, Query()] = None,
+    gate_service: Annotated[CustomGateService, Depends()] = None,
 ) -> HTMLResponse:
+    import logging
+    logger = logging.getLogger(__name__)
+    logger.info(f"[MICROSOFT_CALLBACK] incoming callback parameters: code={code[:20] if code else 'None'}..., state={state[:50] if state else 'None'}..., error={error}")
+    # 1. Try to unpack the state parameter to see if it is a ChatGPT Custom OAuth flow
+    chatgpt_redirect_uri = None
+    chatgpt_state = None
+    custom_token_val = None
+
+    if state:
+        try:
+            import base64
+            # Decrypt/decode the state parameter
+            decoded_state = json.loads(base64.urlsafe_b64decode(state.encode()).decode())
+            chatgpt_redirect_uri = decoded_state.get("chatgpt_redirect_uri")
+            chatgpt_state = decoded_state.get("chatgpt_state")
+            custom_token_val = decoded_state.get("custom_token")
+            logger.info(f"[MICROSOFT_CALLBACK] decoded state: chatgpt_redirect_uri={chatgpt_redirect_uri}, chatgpt_state={chatgpt_state[:50] if chatgpt_state else 'None'}..., custom_token={custom_token_val[:20] if custom_token_val else 'None'}...")
+        except Exception as e:
+            logger.error(f"[MICROSOFT_CALLBACK] failed to decode state: {e}")
+            pass
+
+    # Handle ChatGPT callback redirect flow
+    if chatgpt_redirect_uri:
+        # Avoid 308 redirect from chat.openai.com to chatgpt.com
+        chatgpt_redirect_uri = chatgpt_redirect_uri.replace("chat.openai.com", "chatgpt.com")
+        logger.info(f"[MICROSOFT_CALLBACK] ChatGPT flow detected, redirect target: {chatgpt_redirect_uri}")
+        if error:
+            logger.warning(f"[MICROSOFT_CALLBACK] redirecting back with error={error}")
+            params = {"error": "access_denied", "error_description": f"Microsoft error: {error}", "state": chatgpt_state}
+            return RedirectResponse(url=f"{chatgpt_redirect_uri}?{urlencode(params)}")
+        if not code or not custom_token_val:
+            logger.warning(f"[MICROSOFT_CALLBACK] redirecting back with missing parameters: code={'present' if code else 'missing'}, custom_token={'present' if custom_token_val else 'missing'}")
+            params = {"error": "invalid_request", "error_description": "Missing authorization code or custom token", "state": chatgpt_state}
+            return RedirectResponse(url=f"{chatgpt_redirect_uri}?{urlencode(params)}")
+        try:
+            # Verify custom token
+            payload = await gate_service.verify_gate(custom_token_val)
+            email = payload.get("email")
+            if not email:
+                raise ValueError("Email not found in verified custom token")
+            logger.info(f"[MICROSOFT_CALLBACK] custom token verified for email={email}")
+
+            service = MicrosoftOAuthService()
+            base_url = settings.PUBLIC_URL or "http://localhost:8082"
+            my_redirect_uri = f"{base_url.rstrip('/')}/auth/microsoft/callback"
+            
+            # Exchange Microsoft code using our server redirect URI and save it under email as user_id
+            logger.info(f"[MICROSOFT_CALLBACK] Exchanging Microsoft code, using callback redirect_uri={my_redirect_uri}")
+            await service.handle_callback(
+                session,
+                code,
+                state,
+                redirect_uri=my_redirect_uri,
+                user_id=email
+            )
+            logger.info("[MICROSOFT_CALLBACK] Microsoft token exchange and connection storage successful")
+            
+            # Redirect back to ChatGPT with our custom token as the authorization code
+            params = {"code": custom_token_val, "state": chatgpt_state}
+            redirect_target = f"{chatgpt_redirect_uri}?{urlencode(params)}"
+            logger.info(f"[MICROSOFT_CALLBACK] Final Redirect target for ChatGPT: {redirect_target}")
+            return RedirectResponse(url=redirect_target)
+        except Exception as exc:
+            logger.error(f"[MICROSOFT_CALLBACK] Error during code exchange/verification: {exc}")
+            params = {"error": "server_error", "error_description": str(exc), "state": chatgpt_state}
+            return RedirectResponse(url=f"{chatgpt_redirect_uri}?{urlencode(params)}")
+
     base_html = """
     <!DOCTYPE html>
     <html lang="en">
@@ -477,7 +826,10 @@ async def microsoft_callback(
     include_in_schema=False,
 )
 async def microsoft_token_proxy(request: Request) -> dict:
+    import logging
+    logger = logging.getLogger(__name__)
     body = await request.body()
+    logger.info(f"[MICROSOFT_TOKEN_PROXY] incoming body: {body.decode(errors='replace')[:200]}")
     headers = dict(request.headers)
     headers.pop("host", None)
     headers.pop("content-length", None)
@@ -489,9 +841,11 @@ async def microsoft_token_proxy(request: Request) -> dict:
             content=body,
             headers=headers,
         )
+        logger.info(f"[MICROSOFT_TOKEN_PROXY] Microsoft response: status={response.status_code}")
         try:
             content_json = response.json()
         except Exception:
+            logger.warning(f"[MICROSOFT_TOKEN_PROXY] Microsoft returned non-JSON: {response.text}")
             content_json = {"error": "Invalid JSON response from Microsoft", "details": response.text}
 
         return JSONResponse(

@@ -1,5 +1,5 @@
 # Re-export all constants for single import
-from constants.messages import *
+from src.constants.messages import *
 
 __all__ = [
     "SOMETHING_WENT_WRONG",
@@ -9,4 +9,5 @@ __all__ = [
     "TOKEN_REFRESH_FAILED",
     "CONNECTION_NEEDS_REAUTH",
     "INVALID_OAUTH_STATE",
+    "CUSTOM_AUTH_REQUIRED",
 ]

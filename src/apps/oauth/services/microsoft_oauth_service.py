@@ -42,18 +42,19 @@ class MicrosoftOAuthService:
             "scope": " ".join(self.SCOPES),
             "response_mode": "query",
             "state": state,
+            "prompt": "select_account",
         }
         return f"https://login.microsoftonline.com/{self.tenant_id}/oauth2/v2.0/authorize?{urlencode(params)}"
 
-    async def handle_callback(self, session: AsyncSession, code: str, state: str) -> OAuthConnection:
-        user_id = None
-        try:
-            state_data = json.loads(base64.urlsafe_b64decode(state + "==").decode())
-            user_id = state_data.get("user_id")
-        except Exception:
-            pass
+    async def handle_callback(self, session: AsyncSession, code: str, state: str, redirect_uri: str | None = None, user_id: str | None = None) -> OAuthConnection:
+        if not user_id:
+            try:
+                state_data = json.loads(base64.urlsafe_b64decode(state + "==").decode())
+                user_id = state_data.get("user_id")
+            except Exception:
+                pass
 
-        token_data = await self._exchange_code_for_tokens(code)
+        token_data = await self._exchange_code_for_tokens(code, redirect_uri=redirect_uri)
 
         access_token = token_data["access_token"]
         refresh_token = token_data.get("refresh_token")
@@ -72,14 +73,14 @@ class MicrosoftOAuthService:
         )
         connection = result.scalar_one_or_none()
 
-        expiry = datetime.now(timezone.utc) + timedelta(seconds=token_data.get("expires_in", 3600))
+        expiry = (datetime.now(timezone.utc) + timedelta(seconds=token_data.get("expires_in", 3600))).replace(tzinfo=None)
 
         if connection:
             connection.provider_account_email = profile_email
             connection.access_token = access_token
             connection.token_expiry = expiry
             connection.scopes_granted = json.dumps(scopes)
-            connection.last_used_at = datetime.now(timezone.utc)
+            connection.last_used_at = datetime.now(timezone.utc).replace(tzinfo=None)
             if refresh_token:
                 connection.encrypted_refresh_token = encrypt(refresh_token)
         else:
@@ -93,16 +94,16 @@ class MicrosoftOAuthService:
                 access_token=access_token,
                 token_expiry=expiry,
                 scopes_granted=json.dumps(scopes),
-                last_used_at=datetime.now(timezone.utc),
+                last_used_at=datetime.now(timezone.utc).replace(tzinfo=None),
             )
             session.add(connection)
 
-        await session.commit()
+        await session.flush()
         await session.refresh(connection)
 
         return connection
 
-    async def _exchange_code_for_tokens(self, code: str) -> dict:
+    async def _exchange_code_for_tokens(self, code: str, redirect_uri: str | None = None) -> dict:
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 f"https://login.microsoftonline.com/{self.tenant_id}/oauth2/v2.0/token",
@@ -111,7 +112,7 @@ class MicrosoftOAuthService:
                     "client_secret": self.client_secret,
                     "code": code,
                     "grant_type": "authorization_code",
-                    "redirect_uri": self.redirect_uri,
+                    "redirect_uri": redirect_uri or self.redirect_uri,
                     "scope": " ".join(self.SCOPES),
                 },
             )

@@ -11,9 +11,10 @@ from src.apps.handlers import start_exception_handlers
 from src.config import settings
 from src.core.utils.schema import BaseResponse
 from src.mcp_connector.app import mcp
-from src.apps.oauth.controllers import oauth_router
+from src.apps.oauth.controllers import oauth_router, custom_oauth_router
 from src.apps.gmail import gmail_router
 from src.apps.outlook import outlook_router
+from src.apps.admin import admin_router
 
 logger = logging.getLogger("uvicorn")
 
@@ -66,6 +67,8 @@ def create_app() -> FastAPI:
 def init_routers(_app: FastAPI) -> None:
     base_router = APIRouter()
     base_router.include_router(oauth_router)
+    base_router.include_router(custom_oauth_router)
+    base_router.include_router(admin_router)
     base_router.include_router(gmail_router)
     base_router.include_router(outlook_router)
 

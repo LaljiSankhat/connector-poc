@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str | None = None
     PUBLIC_URL: str | None = None
 
-    ENCRYPTION_KEY: str = "dev-encryption-key-change-in-production"
+    ENCRYPTION_KEY: str = "YSKkC9krT1_nc4z3-Didpxb5NRZoDnRnFyUXQCKjo7o="
 
 
     GOOGLE_CLIENT_ID: str = "placeholder-google-client-id"
@@ -53,6 +53,14 @@ class Settings(BaseSettings):
     MICROSOFT_CLIENT_SECRET: str = "placeholder-microsoft-client-secret"
     MICROSOFT_TENANT_ID: str = "common"
     MICROSOFT_REDIRECT_URI: str = "http://localhost:8080/auth/microsoft/callback"
+
+    CUSTOM_OAUTH_CLIENT_ID: str = "my-app-client-id"
+    CUSTOM_OAUTH_CLIENT_SECRET: str = "my-app-client-secret-change-me"
+    CUSTOM_OAUTH_JWT_SECRET: str = "super-secret-jwt-key"
+    CUSTOM_OAUTH_ADMIN_KEY: str = "admin123"
+    CUSTOM_OAUTH_SESSION_TTL_SECONDS: int = 600
+    CUSTOM_OAUTH_URL: str | None = None
+    CUSTOM_OAUTH_ALLOWED_USERS_TABLE_ENABLED: bool = True
 
 
     SENTRY_SDK_DSN: str | None = None

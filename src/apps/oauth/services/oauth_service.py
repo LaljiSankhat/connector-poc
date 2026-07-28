@@ -18,6 +18,9 @@ from src.config import settings
 
 class OAuthService:
     SCOPES = [
+        "openid",
+        "https://www.googleapis.com/auth/userinfo.email",
+        "https://www.googleapis.com/auth/userinfo.profile",
         "https://www.googleapis.com/auth/gmail.readonly",
         "https://www.googleapis.com/auth/gmail.send",
         "https://www.googleapis.com/auth/gmail.modify",
@@ -45,16 +48,16 @@ class OAuthService:
         return f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}"
 
 
-    async def handle_callback(self, session: AsyncSession, code: str, state: str) -> OAuthConnection:
-        user_id = None
-        try:
-            state_data = json.loads(base64.urlsafe_b64decode(state + "==").decode())
-            user_id = state_data.get("user_id")
-        except Exception:
-            # Fallback if state is an opaque string from ChatGPT or elsewhere
-            pass
+    async def handle_callback(self, session: AsyncSession, code: str, state: str, redirect_uri: str | None = None, user_id: str | None = None) -> OAuthConnection:
+        if not user_id:
+            try:
+                state_data = json.loads(base64.urlsafe_b64decode(state + "==").decode())
+                user_id = state_data.get("user_id")
+            except Exception:
+                # Fallback if state is an opaque string from ChatGPT or elsewhere
+                pass
 
-        token_data = await self._exchange_code_for_tokens(code)
+        token_data = await self._exchange_code_for_tokens(code, redirect_uri=redirect_uri)
 
         access_token = token_data["access_token"]
         refresh_token = token_data.get("refresh_token")
@@ -75,7 +78,7 @@ class OAuthService:
         )
         connection = result.scalar_one_or_none()
 
-        expiry = datetime.now(timezone.utc) + timedelta(seconds=token_data.get("expires_in", 3600))
+        expiry = (datetime.now(timezone.utc) + timedelta(seconds=token_data.get("expires_in", 3600))).replace(tzinfo=None)
 
         if connection:
             # Update existing connection
@@ -83,7 +86,7 @@ class OAuthService:
             connection.access_token = access_token
             connection.token_expiry = expiry
             connection.scopes_granted = json.dumps(scopes)
-            connection.last_used_at = datetime.now(timezone.utc)
+            connection.last_used_at = datetime.now(timezone.utc).replace(tzinfo=None)
             if refresh_token:
                 connection.encrypted_refresh_token = encrypt(refresh_token)
         else:
@@ -97,16 +100,16 @@ class OAuthService:
                 access_token=access_token,
                 token_expiry=expiry,
                 scopes_granted=json.dumps(scopes),
-                last_used_at=datetime.now(timezone.utc),
+                last_used_at=datetime.now(timezone.utc).replace(tzinfo=None),
             )
             session.add(connection)
 
-        await session.commit()
+        await session.flush()
         await session.refresh(connection)
 
         return connection
 
-    async def _exchange_code_for_tokens(self, code: str) -> dict:
+    async def _exchange_code_for_tokens(self, code: str, redirect_uri: str | None = None) -> dict:
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 "https://oauth2.googleapis.com/token",
@@ -115,7 +118,7 @@ class OAuthService:
                     "client_secret": self.client_secret,
                     "code": code,
                     "grant_type": "authorization_code",
-                    "redirect_uri": self.redirect_uri,
+                    "redirect_uri": redirect_uri or self.redirect_uri,
                 },
             )
             response.raise_for_status()
@@ -163,7 +166,7 @@ class OAuthService:
             pass
 
         await session.delete(connection)
-        await session.commit()
+        await session.flush()
         return True
 
     async def _revoke_google_token(self, encrypted_token: str) -> None:

@@ -72,3 +72,34 @@ with open(docs_dir / "openapi_chatgpt_outlook_schema.yaml", "w") as f:
     yaml.dump(outlook_schema, f, sort_keys=False)
 print("Generated Outlook schemas (openapi_chatgpt_outlook_schema.json / yaml)")
 
+
+# ---------------------------------------------------------------------------
+# 3. Generate Combined Schema
+# ---------------------------------------------------------------------------
+combined_schema = copy.deepcopy(raw_schema)
+combined_schema["paths"] = {
+    path: methods for path, methods in raw_schema.get("paths", {}).items() 
+    if path.startswith("/gmail") or path.startswith("/outlook")
+}
+combined_schema["tags"] = [
+    tag for tag in raw_schema.get("tags", []) 
+    if tag.get("name") in ["Gmail", "Outlook"]
+]
+combined_schema["servers"] = [{"url": server_url, "description": "Base URL"}]
+combined_schema["components"] = combined_schema.get("components", {})
+combined_schema["components"]["securitySchemes"] = {
+    "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Provide the Google/Microsoft OAuth access token directly as Bearer token",
+    }
+}
+combined_schema["security"] = [{"bearerAuth": []}]
+
+with open(docs_dir / "openapi_chatgpt_combined_schema.json", "w") as f:
+    json.dump(combined_schema, f, indent=2)
+with open(docs_dir / "openapi_chatgpt_combined_schema.yaml", "w") as f:
+    yaml.dump(combined_schema, f, sort_keys=False)
+print("Generated Combined schemas (openapi_chatgpt_combined_schema.json / yaml)")
+

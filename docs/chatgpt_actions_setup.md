@@ -38,11 +38,11 @@ Under **Authentication** (next to Schema), select **OAuth** and configure it wit
 
 | Field | Value |
 |---|---|
-| **Client ID** | *(Your Google OAuth Client ID)* |
-| **Client Secret** | *(Your Google OAuth Client Secret)* |
-| **Authorization URL** | `https://<your-ngrok-url>/auth/google/start` |
-| **Token URL** | `https://<your-ngrok-url>/auth/google/token` |
-| **Scope** | `openid email profile https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.labels` |
+| **Client ID** | `my-app-client-id` *(or value of CUSTOM_OAUTH_CLIENT_ID)* |
+| **Client Secret** | `my-app-client-secret-change-me` *(or value of CUSTOM_OAUTH_CLIENT_SECRET)* |
+| **Authorization URL** | `https://<your-ngrok-url>/oauth/authorize` |
+| **Token URL** | `https://<your-ngrok-url>/oauth/token` |
+| **Scope** | `openid email` |
 | **Token Exchange Method** | Select `Default (POST request)` or `POST body` |
 
 ---

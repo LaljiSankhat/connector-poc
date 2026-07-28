@@ -17,11 +17,24 @@ class OutlookProvider(BaseEmailProvider):
 
     async def _get_client(self, user_id: str | None = None) -> OutlookClient:
         token = self.access_token
+        if token and token.startswith("eyJ"):
+            from jose import jwt
+            from src.config import settings
+            try:
+                payload = jwt.decode(token, settings.CUSTOM_OAUTH_JWT_SECRET, algorithms=["HS256"])
+                email = payload.get("email")
+                if email:
+                    user_id = email
+                    token = None  # Force retrieve from broker using the email
+            except Exception:
+                pass
+
         if not token:
             if not user_id:
                 raise ValueError("Either user_id or access_token must be provided")
             token = await self.broker.get_valid_access_token(user_id, ProviderType.OUTLOOK)
         return OutlookClient(token)
+
 
     async def list_emails(
         self, user_id: str | None = None, limit: int = 10, label: str | None = None

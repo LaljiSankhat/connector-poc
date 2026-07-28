@@ -1,12 +1,12 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "gmail-mcp-connector",
+    "title": "CustomGPT",
     "version": "0.1.0"
   },
   "servers": [
     {
-      "url": "https://shadiness-unstylish-armrest.ngrok-free.dev",
+      "url": "https://unwise-submucronated-nathan.ngrok-free.dev",
       "description": "Base URL"
     }
   ],
@@ -589,6 +589,137 @@
   },
   "components": {
     "schemas": {
+      "AllowedUserCreate": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "AllowedUserCreate"
+      },
+      "AllowedUserResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "is_active",
+          "notes",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AllowedUserResponse"
+      },
+      "AllowedUserUpdate": {
+        "properties": {
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "title": "AllowedUserUpdate"
+      },
+      "BaseResponse_AllowedUserResponse_": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "SUCCESS"
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllowedUserResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "BaseResponse[AllowedUserResponse]"
+      },
       "BaseResponse_List_dict__": {
         "properties": {
           "status": {
@@ -704,6 +835,36 @@
         "type": "object",
         "title": "BaseResponse[dict]"
       },
+      "BaseResponse_list_AllowedUserResponse__": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "SUCCESS"
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AllowedUserResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "title": "BaseResponse[list[AllowedUserResponse]]"
+      },
       "BaseResponse_list_OAuthConnectionResponse__": {
         "properties": {
           "status": {
@@ -733,6 +894,89 @@
         },
         "type": "object",
         "title": "BaseResponse[list[OAuthConnectionResponse]]"
+      },
+      "Body_oauth_authorize_post_oauth_authorize_post": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "client_id": {
+            "type": "string",
+            "title": "Client Id"
+          },
+          "redirect_uri": {
+            "type": "string",
+            "title": "Redirect Uri"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "response_type": {
+            "type": "string",
+            "title": "Response Type"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "client_id",
+          "redirect_uri",
+          "state",
+          "response_type"
+        ],
+        "title": "Body_oauth_authorize_post_oauth_authorize_post"
+      },
+      "Body_oauth_token_post_oauth_token_post": {
+        "properties": {
+          "grant_type": {
+            "type": "string",
+            "title": "Grant Type"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "client_id": {
+            "type": "string",
+            "title": "Client Id"
+          },
+          "client_secret": {
+            "type": "string",
+            "title": "Client Secret"
+          },
+          "redirect_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redirect Uri"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grant_type",
+          "code",
+          "client_id",
+          "client_secret"
+        ],
+        "title": "Body_oauth_token_post_oauth_token_post"
       },
       "HTTPValidationError": {
         "properties": {
