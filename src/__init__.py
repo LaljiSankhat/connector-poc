@@ -1,1 +1,1 @@
-# gmail-mcp-connector src package
+# custom-gpt src package

@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: gmail_mcp
+      POSTGRES_DB: custom_gpt
     ports:
       - "5433:5432"
     volumes:
@@ -14,6 +14,33 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  app:
+    build: .
+    command: python main.py run
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      ENV: Local
+      APP_PORT: 8080
+      APP_HOST: 0.0.0.0
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_NAME: custom_gpt
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: postgres
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/custom_gpt
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-placeholder-google-client-secret}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-placeholder-microsoft-client-secret}
+      CUSTOM_OAUTH_CLIENT_SECRET: ${CUSTOM_OAUTH_CLIENT_SECRET:-my-app-client-secret-change-me}
+      CUSTOM_OAUTH_JWT_SECRET: ${CUSTOM_OAUTH_JWT_SECRET:-super-secret-jwt-key}
+    volumes:
+      # Mount source for live reload during development
+      - ./:/app
+      - /app/.venv
 
 volumes:
   postgres_data:

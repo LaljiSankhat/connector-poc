@@ -1,7 +1,7 @@
 [project]
-name = "gmail-mcp-connector"
+name = "custom-gpt"
 version = "0.1.0"
-description = "MCP server for Gmail OAuth integration"
+description = "Custom GPT integration backend"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

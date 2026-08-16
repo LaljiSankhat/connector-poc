@@ -160,8 +160,12 @@ class OAuthService:
         if not connection:
             return False
 
+        # Revoke token at the provider (best-effort, continue if it fails)
         try:
-            await self._revoke_google_token(connection.encrypted_refresh_token)
+            if connection.provider == ProviderType.GMAIL:
+                await self._revoke_google_token(connection.encrypted_refresh_token)
+            elif connection.provider == ProviderType.OUTLOOK:
+                await self._revoke_microsoft_token(connection.encrypted_refresh_token)
         except Exception:
             pass
 
@@ -177,3 +181,48 @@ class OAuthService:
                 data={"token": token},
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
+
+    async def _revoke_microsoft_token(self, encrypted_token: str) -> None:
+        """Revoke a Microsoft refresh token at login.microsoftonline.com."""
+        token = decrypt(encrypted_token)
+        async with httpx.AsyncClient() as client:
+            await client.post(
+                f"https://login.microsoftonline.com/{self.tenant_id}/oauth2/v2.0/revoke",
+                data={"token": token},
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+
+    async def revoke_all_connections(self, session: AsyncSession, user_id: str) -> int:
+        """Revoke ALL OAuth tokens for a user at the provider and delete from DB.
+
+        Best-effort: if a provider's revoke endpoint fails, the DB record is
+        still deleted. Returns the number of connections revoked.
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+
+        result = await session.execute(
+            select(OAuthConnection).where(OAuthConnection.user_id == user_id)
+        )
+        connections = list(result.scalars().all())
+        deleted_count = 0
+
+        for conn in connections:
+            # Revoke token at the provider first (best-effort)
+            try:
+                if conn.provider == ProviderType.GMAIL:
+                    await self._revoke_google_token(conn.encrypted_refresh_token)
+                elif conn.provider == ProviderType.OUTLOOK:
+                    await self._revoke_microsoft_token(conn.encrypted_refresh_token)
+            except Exception:
+                logger.warning(
+                    f"Failed to revoke token for connection {conn.id} "
+                    f"(provider={conn.provider}, user={user_id}). "
+                    f"Will still delete from DB."
+                )
+
+            await session.delete(conn)
+            deleted_count += 1
+
+        await session.flush()
+        return deleted_count

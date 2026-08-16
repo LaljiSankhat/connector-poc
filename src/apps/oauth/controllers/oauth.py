@@ -459,6 +459,26 @@ async def delete_connection(
 
 
 @oauth_router.post(
+    "/logout",
+    status_code=status.HTTP_200_OK,
+    name="Logout",
+    description="Revoke all OAuth connections and tokens for a user (called from ChatGPT privacy settings)",
+    operation_id="logout",
+)
+async def logout(
+    user_id: Annotated[str, Query(description="The app-level user ID")],
+    session: Annotated[AsyncSession, Depends(db_session)],
+) -> BaseResponse[SuccessResponse]:
+    service = OAuthService()
+    count = await service.revoke_all_connections(session, user_id)
+    return BaseResponse(
+        data=SuccessResponse(
+            message=f"Logged out successfully. {count} connection(s) revoked."
+        )
+    )
+
+
+@oauth_router.post(
     "/google/token",
     name="Google OAuth Token Proxy",
     description="Proxy token exchange and refresh requests to Google",

@@ -9,13 +9,13 @@ from dotenv import load_dotenv
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Load .env file with override=True to prioritize local settings over global env variables
+# Load .env file with override=False so system/container environment variables take precedence
 project_root = Path(__file__).parent.parent.resolve()
 env_path = project_root / ".env"
 if env_path.exists():
-    load_dotenv(dotenv_path=env_path, override=True)
+    load_dotenv(dotenv_path=env_path, override=False)
 else:
-    load_dotenv(override=True)
+    load_dotenv(override=False)
 
 
 class AppEnvironment(StrEnum):
@@ -27,7 +27,7 @@ class AppEnvironment(StrEnum):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    APP_NAME: str = "gmail-mcp-connector"
+    APP_NAME: str = "custom-gpt"
     APP_VERSION: str = "0.1.0"
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8080
@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     DATABASE_PASSWORD: str = "postgres"
     DATABASE_HOST: str = "localhost"
     DATABASE_PORT: str = "5432"
-    DATABASE_NAME: str = "gmail_mcp"
+    DATABASE_NAME: str = "custom_gpt"
     DATABASE_URL: str | None = None
     PUBLIC_URL: str | None = None
 
