@@ -248,3 +248,81 @@ async def get_starred_emails(
         provider = GmailProvider(session, access_token=access_token)
         emails = await provider.list_emails(user_id, limit=limit, label="STARRED")
         return [email.model_dump(mode="json") for email in emails]
+
+
+def resolve_user_id(access_token: str | None, user_id: str | None = None) -> str | None:
+    if access_token and access_token.startswith("eyJ"):
+        from jose import jwt
+        from src.config import settings
+        try:
+            payload = jwt.decode(access_token, settings.CUSTOM_OAUTH_JWT_SECRET, algorithms=["HS256"])
+            email = payload.get("email")
+            if email:
+                return email
+        except Exception:
+            pass
+    return user_id
+
+
+async def get_user_info(
+    user_id: str | None = None,
+    access_token: str | None = None,
+) -> dict[str, Any]:
+    from src.apps.oauth.services.oauth_service import OAuthService
+    resolved_id = resolve_user_id(access_token, user_id)
+    if not resolved_id:
+        return {"error": "Unauthorized: No valid user token or user_id provided"}
+    
+    async with async_session() as session:
+        service = OAuthService()
+        connections = await service.list_connections(session, resolved_id)
+        connected_accounts = [
+            {
+                "provider": c.provider,
+                "email": c.provider_account_email,
+                "connected_at": c.created_at.isoformat() if c.created_at else None,
+                "last_used_at": c.last_used_at.isoformat() if c.last_used_at else None,
+            }
+            for c in connections
+        ]
+        return {
+            "app_user_email": resolved_id,
+            "connected_accounts": connected_accounts,
+        }
+
+
+async def logout_user(
+    user_id: str | None = None,
+    access_token: str | None = None,
+) -> dict[str, Any]:
+    from src.apps.oauth.services.oauth_service import OAuthService
+    resolved_id = resolve_user_id(access_token, user_id)
+    if not resolved_id:
+        return {"error": "Unauthorized: No valid user token or user_id provided"}
+
+    async with async_session() as session:
+        service = OAuthService()
+        count = await service.revoke_all_connections(session, resolved_id)
+        return {
+            "success": True,
+            "message": f"Successfully logged out. Revoked {count} connection(s).",
+            "revoked_count": count,
+        }
+
+
+def get_current_datetime() -> dict[str, str]:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from src.config import settings
+
+    tz_name = settings.APP_TIMEZONE
+    tz = ZoneInfo(tz_name)
+    now = datetime.now(tz)
+    return {
+        "current_datetime": now.strftime("%Y-%m-%d %H:%M:%S %Z"),
+        "timezone": tz_name,
+        "date": now.strftime("%Y-%m-%d"),
+        "time": now.strftime("%H:%M:%S"),
+        "day_of_week": now.strftime("%A"),
+    }
+

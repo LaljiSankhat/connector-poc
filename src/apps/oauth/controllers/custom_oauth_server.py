@@ -146,7 +146,7 @@ async def oauth_token_post(
         return {
             "access_token": code,
             "token_type": "bearer",
-            "expires_in": 600,
+            "expires_in": settings.CUSTOM_OAUTH_SESSION_TTL_SECONDS,
         }
     except Exception as e:
         logger.error(f"[OAUTH_TOKEN_POST] code validation failed: {e}")

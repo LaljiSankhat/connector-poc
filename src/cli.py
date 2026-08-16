@@ -15,11 +15,10 @@ from src.apps.server import get_app
 project_root = Path(__file__).parent.parent.resolve()
 os.environ["PYTHONPATH"] = str(project_root)
 
-def get_alembic_cmd() -> str:
-    venv_alembic = project_root / ".venv" / "bin" / "alembic"
-    if venv_alembic.exists():
-        return str(venv_alembic)
-    return "alembic"
+import sys
+
+def get_alembic_cmd() -> list[str]:
+    return [sys.executable, "-m", "alembic"]
 
 console = Console()
 app = typer.Typer(add_completion=False)
@@ -50,7 +49,7 @@ def run(
 def make_migrations(message: str = typer.Option(..., "-m", help="Migration message")) -> None:
     console.print(f"[yellow]Generating migration: {message}[/yellow]")
     subprocess.run(
-        [get_alembic_cmd(), "revision", "--autogenerate", "-m", message],
+        [*get_alembic_cmd(), "revision", "--autogenerate", "-m", message],
         cwd=Path(__file__).parent.parent,
         check=True,
     )
@@ -61,7 +60,7 @@ def make_migrations(message: str = typer.Option(..., "-m", help="Migration messa
 def migrate() -> None:
     console.print("[yellow]Applying migrations...[/yellow]")
     subprocess.run(
-        [get_alembic_cmd(), "upgrade", "head"],
+        [*get_alembic_cmd(), "upgrade", "head"],
         cwd=Path(__file__).parent.parent,
         check=True,
     )
@@ -72,7 +71,7 @@ def migrate() -> None:
 def rollback() -> None:
     console.print("[yellow]Rolling back last migration...[/yellow]")
     subprocess.run(
-        [get_alembic_cmd(), "downgrade", "-1"],
+        [*get_alembic_cmd(), "downgrade", "-1"],
         cwd=Path(__file__).parent.parent,
         check=True,
     )

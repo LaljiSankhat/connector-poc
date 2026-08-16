@@ -21,16 +21,25 @@ docs_dir.mkdir(exist_ok=True)
 server_url = settings.PUBLIC_URL if settings.PUBLIC_URL else "http://localhost:8081"
 
 # ---------------------------------------------------------------------------
-# Generate Combined Schema (Gmail + Outlook)
+# Generate Combined Schema (Gmail + Outlook + User Auth)
 # ---------------------------------------------------------------------------
 combined_schema = copy.deepcopy(raw_schema)
-combined_schema["paths"] = {
-    path: methods for path, methods in raw_schema.get("paths", {}).items() 
-    if path.startswith("/gmail") or path.startswith("/outlook")
-}
+allowed_paths = ["/auth/me", "/auth/logout"]
+filtered_paths = {}
+for path, methods in raw_schema.get("paths", {}).items():
+    if path.startswith("/gmail") or path.startswith("/outlook") or path in allowed_paths:
+        methods_copy = copy.deepcopy(methods)
+        for verb, op in methods_copy.items():
+            if isinstance(op, dict) and "parameters" in op:
+                op["parameters"] = [
+                    p for p in op["parameters"]
+                    if not (isinstance(p, dict) and p.get("in") == "header" and p.get("name", "").lower() == "authorization")
+                ]
+        filtered_paths[path] = methods_copy
+combined_schema["paths"] = filtered_paths
 combined_schema["tags"] = [
     tag for tag in raw_schema.get("tags", []) 
-    if tag.get("name") in ["Gmail", "Outlook"]
+    if tag.get("name") in ["Gmail", "Outlook", "OAuth"]
 ]
 combined_schema["servers"] = [{"url": server_url, "description": "Base URL"}]
 combined_schema["components"] = combined_schema.get("components", {})
@@ -39,7 +48,7 @@ combined_schema["components"]["securitySchemes"] = {
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Provide the Google/Microsoft OAuth access token directly as Bearer token",
+        "description": "Provide the Custom OAuth access token directly as Bearer token",
     }
 }
 combined_schema["security"] = [{"bearerAuth": []}]

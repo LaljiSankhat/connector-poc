@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.config import settings
 from src.core.types import ProviderType
 from src.providers.base import AttachmentSchema, BaseEmailProvider, EmailSchema
 from src.mcp_connector.token_broker import TokenBroker
@@ -81,14 +83,15 @@ class OutlookProvider(BaseEmailProvider):
 
         is_read = data.get("isRead", True)
 
+        tz = ZoneInfo(settings.APP_TIMEZONE)
         received_str = data.get("receivedDateTime")
         if received_str:
             try:
-                dt = datetime.fromisoformat(received_str.replace("Z", "+00:00"))
+                dt = datetime.fromisoformat(received_str.replace("Z", "+00:00")).astimezone(tz)
             except Exception:
-                dt = datetime.now(timezone.utc)
+                dt = datetime.now(tz)
         else:
-            dt = datetime.now(timezone.utc)
+            dt = datetime.now(tz)
 
         attachments = []
         if data.get("hasAttachments"):

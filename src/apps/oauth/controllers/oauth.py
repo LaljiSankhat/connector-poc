@@ -14,9 +14,11 @@ from src.config import settings
 from src.apps.oauth.models.oauth_connection import OAuthConnection
 from src.apps.oauth.schemas.request import ConnectionDeleteRequest
 from src.apps.oauth.schemas.response import (
+    ConnectedAccountInfo,
     OAuthCallbackResponse,
     OAuthConnectionResponse,
     OAuthStartResponse,
+    UserInfoResponse,
 )
 from src.apps.oauth.services.oauth_service import OAuthService
 from src.apps.oauth.services.microsoft_oauth_service import MicrosoftOAuthService
@@ -56,6 +58,7 @@ def _connection_to_response(conn: OAuthConnection) -> OAuthConnectionResponse:
     operation_id="start_google_oauth",
 )
 async def start_google_oauth(
+    request: Request,
     user_id: Annotated[str | None, Query(description="The app-level user ID")] = None,
     response_type: Annotated[str | None, Query()] = None,
     client_id: Annotated[str | None, Query()] = None,
@@ -63,11 +66,11 @@ async def start_google_oauth(
     state: Annotated[str | None, Query()] = None,
     scope: Annotated[str | None, Query()] = None,
     custom_token: Annotated[str | None, Query()] = None,
-    authorization: Annotated[str | None, Header()] = None,
     gate_service: Annotated[CustomGateService, Depends()] = None,
 ):
     import logging
     logger = logging.getLogger(__name__)
+    authorization = request.headers.get("authorization") if request else None
     logger.info(f"[GOOGLE_START] received: user_id={user_id}, response_type={response_type}, client_id={client_id}, redirect_uri={redirect_uri}, state={state[:50] if state else 'None'}..., custom_token={custom_token[:20] if custom_token else 'None'}...")
     # Verify Custom OAuth gate first
     token = None
@@ -466,14 +469,74 @@ async def delete_connection(
     operation_id="logout",
 )
 async def logout(
-    user_id: Annotated[str, Query(description="The app-level user ID")],
     session: Annotated[AsyncSession, Depends(db_session)],
+    request: Request,
+    user_id: Annotated[str | None, Query(description="The app-level user ID")] = None,
+    gate_service: Annotated[CustomGateService, Depends()] = None,
 ) -> BaseResponse[SuccessResponse]:
+    target_user_id = user_id
+    authorization = request.headers.get("authorization") if request else None
+    if not target_user_id and authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ")[1]
+        try:
+            payload = await gate_service.verify_gate(token)
+            target_user_id = payload.get("email")
+        except Exception:
+            pass
+
+    if not target_user_id:
+        raise UnauthorizedError("Missing user_id or valid Authorization token")
+
     service = OAuthService()
-    count = await service.revoke_all_connections(session, user_id)
+    count = await service.revoke_all_connections(session, target_user_id)
     return BaseResponse(
         data=SuccessResponse(
             message=f"Logged out successfully. {count} connection(s) revoked."
+        )
+    )
+
+
+@oauth_router.get(
+    "/me",
+    status_code=status.HTTP_200_OK,
+    name="Get current user info",
+    description="Get email and connected Google/Outlook account details for the authenticated user",
+    operation_id="get_current_user_info",
+)
+async def get_current_user_info(
+    session: Annotated[AsyncSession, Depends(db_session)],
+    request: Request,
+    user_id: Annotated[str | None, Query(description="The app-level user ID")] = None,
+    gate_service: Annotated[CustomGateService, Depends()] = None,
+) -> BaseResponse[UserInfoResponse]:
+    target_user_id = user_id
+    authorization = request.headers.get("authorization") if request else None
+    if not target_user_id and authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ")[1]
+        try:
+            payload = await gate_service.verify_gate(token)
+            target_user_id = payload.get("email")
+        except Exception as e:
+            raise UnauthorizedError(f"Invalid authentication token: {str(e)}")
+
+    if not target_user_id:
+        raise UnauthorizedError("Missing user_id or valid Authorization token")
+
+    service = OAuthService()
+    connections = await service.list_connections(session, target_user_id)
+    account_infos = [
+        ConnectedAccountInfo(
+            provider=c.provider,
+            provider_account_email=c.provider_account_email,
+            connected_at=c.created_at,
+            last_used_at=c.last_used_at,
+        )
+        for c in connections
+    ]
+    return BaseResponse(
+        data=UserInfoResponse(
+            user_id=target_user_id,
+            connected_accounts=account_infos,
         )
     )
 
@@ -587,6 +650,7 @@ async def custom_callback(
     operation_id="start_microsoft_oauth",
 )
 async def start_microsoft_oauth(
+    request: Request,
     user_id: Annotated[str | None, Query(description="The app-level user ID")] = None,
     response_type: Annotated[str | None, Query()] = None,
     client_id: Annotated[str | None, Query()] = None,
@@ -595,11 +659,11 @@ async def start_microsoft_oauth(
     scope: Annotated[str | None, Query()] = None,
     custom_token: Annotated[str | None, Query()] = None,
     tenant: Annotated[str | None, Query()] = None,
-    authorization: Annotated[str | None, Header()] = None,
     gate_service: Annotated[CustomGateService, Depends()] = None,
 ):
     import logging
     logger = logging.getLogger(__name__)
+    authorization = request.headers.get("authorization") if request else None
     logger.info(f"[MICROSOFT_START] received: user_id={user_id}, response_type={response_type}, client_id={client_id}, redirect_uri={redirect_uri}, state={state[:50] if state else 'None'}..., custom_token={custom_token[:20] if custom_token else 'None'}...")
     # Verify Custom OAuth gate first
     token = None

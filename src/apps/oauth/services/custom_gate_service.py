@@ -36,7 +36,7 @@ class CustomGateService:
         payload = {
             "email": email.lower().strip(),
             "iat": now,
-            "exp": now + timedelta(minutes=10)
+            "exp": now + timedelta(seconds=settings.CUSTOM_OAUTH_SESSION_TTL_SECONDS)
         }
         return jwt.encode(payload, self.jwt_secret, algorithm=self.algorithm)
 

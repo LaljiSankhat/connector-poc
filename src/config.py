@@ -9,11 +9,11 @@ from dotenv import load_dotenv
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Load .env file with override=False so system/container environment variables take precedence
+# Load .env file with override=True so project settings take precedence over system environment variables
 project_root = Path(__file__).parent.parent.resolve()
 env_path = project_root / ".env"
 if env_path.exists():
-    load_dotenv(dotenv_path=env_path, override=False)
+    load_dotenv(dotenv_path=env_path, override=True)
 else:
     load_dotenv(override=False)
 
@@ -58,9 +58,10 @@ class Settings(BaseSettings):
     CUSTOM_OAUTH_CLIENT_SECRET: str = "my-app-client-secret-change-me"
     CUSTOM_OAUTH_JWT_SECRET: str = "super-secret-jwt-key"
     CUSTOM_OAUTH_ADMIN_KEY: str = "admin123"
-    CUSTOM_OAUTH_SESSION_TTL_SECONDS: int = 600
+    CUSTOM_OAUTH_SESSION_TTL_SECONDS: int = 28800
     CUSTOM_OAUTH_URL: str | None = None
     CUSTOM_OAUTH_ALLOWED_USERS_TABLE_ENABLED: bool = True
+    APP_TIMEZONE: str = "Asia/Kolkata"
 
 
     SENTRY_SDK_DSN: str | None = None

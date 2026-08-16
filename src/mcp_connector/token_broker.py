@@ -33,8 +33,10 @@ class TokenBroker:
         if not connection:
             raise PermissionError(f"No {provider} connection found for user {user_id}")
 
-        if connection.token_expiry and connection.token_expiry > datetime.now(timezone.utc).replace(tzinfo=None):
-            if connection.access_token:
+        if connection.token_expiry:
+            expiry = connection.token_expiry.replace(tzinfo=None) if connection.token_expiry.tzinfo else connection.token_expiry
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            if expiry > now and connection.access_token:
                 return connection.access_token
 
         return await self._refresh(connection)

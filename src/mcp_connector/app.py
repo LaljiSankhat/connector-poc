@@ -389,3 +389,49 @@ async def delete_outlook_email(
     )
 
 
+# ---------------------------------------------------------------------------
+# Account Management & User Tools
+# ---------------------------------------------------------------------------
+
+@mcp.tool()
+async def get_user_info(
+    ctx: Context,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """
+    Get current user information and list connected Google or Outlook email accounts.
+
+    Args:
+        user_id: The app-level user ID (optional if authenticated via OAuth token).
+    """
+    token = get_auth_token(ctx)
+    return await tools.get_user_info(user_id=user_id, access_token=token)
+
+
+@mcp.tool()
+async def logout_user(
+    ctx: Context,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """
+    Log out the user by revoking and deleting all stored Google and Outlook OAuth connections from the database.
+
+    Args:
+        user_id: The app-level user ID (optional if authenticated via OAuth token).
+    """
+    token = get_auth_token(ctx)
+    return await tools.logout_user(user_id=user_id, access_token=token)
+
+
+@mcp.tool()
+async def get_current_datetime(
+    ctx: Context,
+) -> dict[str, str]:
+    """
+    Get current Indian Standard Time (IST, UTC+5:30) date, time, and day of week.
+    Use this to determine current date/time boundaries when searching or filtering emails.
+    """
+    return tools.get_current_datetime()
+
+
+

@@ -1,16 +1,108 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "CustomGPT",
+    "title": "custom-gpt",
     "version": "0.1.0"
   },
   "servers": [
     {
-      "url": "https://unwise-submucronated-nathan.ngrok-free.dev",
+      "url": "https://shadiness-unstylish-armrest.ngrok-free.dev",
       "description": "Base URL"
     }
   ],
   "paths": {
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "OAuth"
+        ],
+        "summary": "Logout",
+        "description": "Revoke all OAuth connections and tokens for a user (called from ChatGPT privacy settings)",
+        "operationId": "logout",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The app-level user ID",
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
+            },
+            "description": "The app-level user ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseResponse_SuccessResponse_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "OAuth"
+        ],
+        "summary": "Get Current User Info",
+        "description": "Get email and connected Google/Outlook account details for the authenticated user",
+        "operationId": "get_current_user_info",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The app-level user ID",
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
+            },
+            "description": "The app-level user ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseResponse_UserInfoResponse_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/gmail/emails": {
       "get": {
         "tags": [
@@ -30,16 +122,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "The app-level user ID",
-              "title": "User Id"
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
             },
             "description": "The app-level user ID"
           },
@@ -60,16 +146,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "Optional Gmail label filter (e.g. INBOX, SENT, UNREAD)",
-              "title": "Label"
+              "title": "Label",
+              "type": "string",
+              "nullable": true
             },
             "description": "Optional Gmail label filter (e.g. INBOX, SENT, UNREAD)"
           }
@@ -128,16 +208,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "The app-level user ID",
-              "title": "User Id"
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
             },
             "description": "The app-level user ID"
           },
@@ -206,16 +280,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "The app-level user ID",
-              "title": "User Id"
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
             },
             "description": "The app-level user ID"
           }
@@ -270,16 +338,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "The app-level user ID",
-              "title": "User Id"
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
             },
             "description": "The app-level user ID"
           }
@@ -490,16 +552,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "The app-level user ID",
-              "title": "User Id"
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
             },
             "description": "The app-level user ID"
           }
@@ -605,16 +661,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "The app-level user ID",
-              "title": "User Id"
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
             },
             "description": "The app-level user ID"
           },
@@ -674,16 +724,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "The app-level user ID",
-              "title": "User Id"
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
             },
             "description": "The app-level user ID"
           },
@@ -743,16 +787,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "The app-level user ID",
-              "title": "User Id"
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
             },
             "description": "The app-level user ID"
           },
@@ -812,16 +850,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "The app-level user ID",
-              "title": "User Id"
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
             },
             "description": "The app-level user ID"
           },
@@ -842,16 +874,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "Optional folder filter",
-              "title": "Label"
+              "title": "Label",
+              "type": "string",
+              "nullable": true
             },
             "description": "Optional folder filter"
           }
@@ -910,16 +936,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "The app-level user ID",
-              "title": "User Id"
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
             },
             "description": "The app-level user ID"
           },
@@ -988,16 +1008,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "The app-level user ID",
-              "title": "User Id"
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
             },
             "description": "The app-level user ID"
           }
@@ -1052,16 +1066,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "The app-level user ID",
-              "title": "User Id"
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
             },
             "description": "The app-level user ID"
           }
@@ -1272,16 +1280,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
               "description": "The app-level user ID",
-              "title": "User Id"
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
             },
             "description": "The app-level user ID"
           }
@@ -1371,137 +1373,6 @@
   },
   "components": {
     "schemas": {
-      "AllowedUserCreate": {
-        "properties": {
-          "email": {
-            "type": "string",
-            "title": "Email"
-          },
-          "is_active": {
-            "type": "boolean",
-            "title": "Is Active",
-            "default": true
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notes"
-          }
-        },
-        "type": "object",
-        "required": [
-          "email"
-        ],
-        "title": "AllowedUserCreate"
-      },
-      "AllowedUserResponse": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "email": {
-            "type": "string",
-            "title": "Email"
-          },
-          "is_active": {
-            "type": "boolean",
-            "title": "Is Active"
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notes"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "email",
-          "is_active",
-          "notes",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "AllowedUserResponse"
-      },
-      "AllowedUserUpdate": {
-        "properties": {
-          "is_active": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Active"
-          },
-          "notes": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Notes"
-          }
-        },
-        "type": "object",
-        "title": "AllowedUserUpdate"
-      },
-      "BaseResponse_AllowedUserResponse_": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "title": "Status",
-            "default": "SUCCESS"
-          },
-          "code": {
-            "type": "integer",
-            "title": "Code",
-            "default": 200
-          },
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AllowedUserResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "title": "BaseResponse[AllowedUserResponse]"
-      },
       "BaseResponse_List_dict__": {
         "properties": {
           "status": {
@@ -1515,19 +1386,13 @@
             "default": 200
           },
           "data": {
-            "anyOf": [
-              {
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Data"
+            "title": "Data",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "nullable": true
           }
         },
         "type": "object",
@@ -1546,18 +1411,12 @@
             "default": 200
           },
           "data": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Data"
+            "title": "Data",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "nullable": true
           }
         },
         "type": "object",
@@ -1576,18 +1435,32 @@
             "default": 200
           },
           "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SuccessResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/SuccessResponse",
+            "nullable": true
           }
         },
         "type": "object",
         "title": "BaseResponse[SuccessResponse]"
+      },
+      "BaseResponse_UserInfoResponse_": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "SUCCESS"
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "data": {
+            "$ref": "#/components/schemas/UserInfoResponse",
+            "nullable": true
+          }
+        },
+        "type": "object",
+        "title": "BaseResponse[UserInfoResponse]"
       },
       "BaseResponse_dict_": {
         "properties": {
@@ -1602,163 +1475,45 @@
             "default": 200
           },
           "data": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Data"
+            "title": "Data",
+            "additionalProperties": true,
+            "type": "object",
+            "nullable": true
           }
         },
         "type": "object",
         "title": "BaseResponse[dict]"
       },
-      "BaseResponse_list_AllowedUserResponse__": {
+      "ConnectedAccountInfo": {
         "properties": {
-          "status": {
+          "provider": {
             "type": "string",
-            "title": "Status",
-            "default": "SUCCESS"
+            "title": "Provider"
           },
-          "code": {
-            "type": "integer",
-            "title": "Code",
-            "default": 200
-          },
-          "data": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/AllowedUserResponse"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Data"
-          }
-        },
-        "type": "object",
-        "title": "BaseResponse[list[AllowedUserResponse]]"
-      },
-      "BaseResponse_list_OAuthConnectionResponse__": {
-        "properties": {
-          "status": {
+          "provider_account_email": {
             "type": "string",
-            "title": "Status",
-            "default": "SUCCESS"
+            "title": "Provider Account Email"
           },
-          "code": {
-            "type": "integer",
-            "title": "Code",
-            "default": 200
-          },
-          "data": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/OAuthConnectionResponse"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Data"
-          }
-        },
-        "type": "object",
-        "title": "BaseResponse[list[OAuthConnectionResponse]]"
-      },
-      "Body_oauth_authorize_post_oauth_authorize_post": {
-        "properties": {
-          "email": {
+          "connected_at": {
             "type": "string",
-            "title": "Email"
+            "format": "date-time",
+            "title": "Connected At"
           },
-          "client_id": {
+          "last_used_at": {
+            "title": "Last Used At",
             "type": "string",
-            "title": "Client Id"
-          },
-          "redirect_uri": {
-            "type": "string",
-            "title": "Redirect Uri"
-          },
-          "state": {
-            "type": "string",
-            "title": "State"
-          },
-          "response_type": {
-            "type": "string",
-            "title": "Response Type"
-          },
-          "scope": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scope"
+            "format": "date-time",
+            "nullable": true
           }
         },
         "type": "object",
         "required": [
-          "email",
-          "client_id",
-          "redirect_uri",
-          "state",
-          "response_type"
+          "provider",
+          "provider_account_email",
+          "connected_at",
+          "last_used_at"
         ],
-        "title": "Body_oauth_authorize_post_oauth_authorize_post"
-      },
-      "Body_oauth_token_post_oauth_token_post": {
-        "properties": {
-          "grant_type": {
-            "type": "string",
-            "title": "Grant Type"
-          },
-          "code": {
-            "type": "string",
-            "title": "Code"
-          },
-          "client_id": {
-            "type": "string",
-            "title": "Client Id"
-          },
-          "client_secret": {
-            "type": "string",
-            "title": "Client Secret"
-          },
-          "redirect_uri": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Redirect Uri"
-          }
-        },
-        "type": "object",
-        "required": [
-          "grant_type",
-          "code",
-          "client_id",
-          "client_secret"
-        ],
-        "title": "Body_oauth_token_post_oauth_token_post"
+        "title": "ConnectedAccountInfo"
       },
       "HTTPValidationError": {
         "properties": {
@@ -1776,97 +1531,22 @@
       "MarkReadRequest": {
         "properties": {
           "user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "title": "User Id",
-            "description": "The app-level user ID (if not using direct OAuth Bearer token)"
+            "description": "The app-level user ID (if not using direct OAuth Bearer token)",
+            "type": "string",
+            "nullable": true
           }
         },
         "type": "object",
         "title": "MarkReadRequest"
       },
-      "OAuthConnectionResponse": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "user_id": {
-            "type": "string",
-            "title": "User Id"
-          },
-          "provider": {
-            "type": "string",
-            "title": "Provider"
-          },
-          "provider_account_email": {
-            "type": "string",
-            "title": "Provider Account Email"
-          },
-          "scopes_granted": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scopes Granted"
-          },
-          "connected_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Connected At"
-          },
-          "last_used_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Used At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "user_id",
-          "provider",
-          "provider_account_email",
-          "scopes_granted",
-          "connected_at",
-          "last_used_at"
-        ],
-        "title": "OAuthConnectionResponse"
-      },
       "ReplyEmailRequest": {
         "properties": {
           "user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "title": "User Id",
-            "description": "The app-level user ID (if not using direct OAuth Bearer token)"
+            "description": "The app-level user ID (if not using direct OAuth Bearer token)",
+            "type": "string",
+            "nullable": true
           },
           "body": {
             "type": "string",
@@ -1883,16 +1563,10 @@
       "ReplyOutlookEmailRequest": {
         "properties": {
           "user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "title": "User Id",
-            "description": "The app-level user ID (if not using direct OAuth Bearer token)"
+            "description": "The app-level user ID (if not using direct OAuth Bearer token)",
+            "type": "string",
+            "nullable": true
           },
           "body": {
             "type": "string",
@@ -1909,16 +1583,10 @@
       "SendEmailRequest": {
         "properties": {
           "user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "title": "User Id",
-            "description": "The app-level user ID (if not using direct OAuth Bearer token)"
+            "description": "The app-level user ID (if not using direct OAuth Bearer token)",
+            "type": "string",
+            "nullable": true
           },
           "to": {
             "type": "string",
@@ -1936,28 +1604,16 @@
             "description": "Email plain text body"
           },
           "cc": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "title": "Cc",
-            "description": "Optional CC recipient"
+            "description": "Optional CC recipient",
+            "type": "string",
+            "nullable": true
           },
           "bcc": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "title": "Bcc",
-            "description": "Optional BCC recipient"
+            "description": "Optional BCC recipient",
+            "type": "string",
+            "nullable": true
           }
         },
         "type": "object",
@@ -1971,16 +1627,10 @@
       "SendOutlookEmailRequest": {
         "properties": {
           "user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "title": "User Id",
-            "description": "The app-level user ID (if not using direct OAuth Bearer token)"
+            "description": "The app-level user ID (if not using direct OAuth Bearer token)",
+            "type": "string",
+            "nullable": true
           },
           "to": {
             "type": "string",
@@ -1998,28 +1648,16 @@
             "description": "Email plain text body"
           },
           "cc": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "title": "Cc",
-            "description": "Optional CC recipient"
+            "description": "Optional CC recipient",
+            "type": "string",
+            "nullable": true
           },
           "bcc": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "title": "Bcc",
-            "description": "Optional BCC recipient"
+            "description": "Optional BCC recipient",
+            "type": "string",
+            "nullable": true
           }
         },
         "type": "object",
@@ -2040,6 +1678,27 @@
         },
         "type": "object",
         "title": "SuccessResponse"
+      },
+      "UserInfoResponse": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "connected_accounts": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectedAccountInfo"
+            },
+            "type": "array",
+            "title": "Connected Accounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "connected_accounts"
+        ],
+        "title": "UserInfoResponse"
       },
       "ValidationError": {
         "properties": {
@@ -2087,11 +1746,24 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Provide the Google/Microsoft OAuth access token directly as Bearer token"
+        "description": "Provide the Custom OAuth access token directly as Bearer token"
       }
     }
   },
-  "tags": [],
+  "tags": [
+    {
+      "name": "Gmail",
+      "description": "Gmail email operations"
+    },
+    {
+      "name": "Outlook",
+      "description": "Outlook email operations"
+    },
+    {
+      "name": "OAuth",
+      "description": "User account and session operations"
+    }
+  ],
   "security": [
     {
       "bearerAuth": []

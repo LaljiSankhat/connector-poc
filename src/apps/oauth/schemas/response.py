@@ -23,3 +23,16 @@ class OAuthStartResponse(CamelCaseModel):
 class OAuthCallbackResponse(CamelCaseModel):
     message: str
     email: str
+
+
+class ConnectedAccountInfo(CamelCaseModel):
+    provider: str
+    provider_account_email: str
+    connected_at: datetime
+    last_used_at: datetime | None
+
+
+class UserInfoResponse(CamelCaseModel):
+    user_id: str
+    connected_accounts: list[ConnectedAccountInfo]
+

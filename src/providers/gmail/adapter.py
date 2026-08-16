@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import base64
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from typing import Annotated
 
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.config import settings
 from src.core.db import db_session
 from src.core.types import ProviderType
 from src.core.utils.schema import CamelCaseModel
@@ -118,7 +120,8 @@ class GmailProvider(BaseEmailProvider):
             body = body[:5000]
 
         internal_date = int(data.get("internalDate", "0"))
-        msg_date = datetime.fromtimestamp(internal_date / 1000)
+        tz = ZoneInfo(settings.APP_TIMEZONE)
+        msg_date = datetime.fromtimestamp(internal_date / 1000, tz=timezone.utc).astimezone(tz)
 
         to_field = get_header("to")
         cc_field = get_header("cc")
