@@ -547,17 +547,45 @@ async def get_current_user_info(
     description="Proxy token exchange and refresh requests to Google",
     include_in_schema=False,
 )
-async def google_token_proxy(request: Request) -> dict:
+async def google_token_proxy(
+    request: Request,
+    gate_service: Annotated[CustomGateService, Depends()] = None,
+) -> JSONResponse:
     import logging
+    from urllib.parse import parse_qs
     logger = logging.getLogger(__name__)
     body = await request.body()
-    logger.info(f"[GOOGLE_TOKEN_PROXY] incoming body: {body.decode(errors='replace')[:200]}")
+    body_str = body.decode(errors='replace')
+    logger.info(f"[GOOGLE_TOKEN_PROXY] incoming body: {body_str[:200]}")
+
+    # Check if this is a custom OAuth token exchange request
+    try:
+        parsed_body = parse_qs(body_str)
+        client_id = parsed_body.get("client_id", [None])[0]
+        code = parsed_body.get("code", [None])[0]
+
+        if client_id == settings.CUSTOM_OAUTH_CLIENT_ID or (code and code.startswith("eyJ")):
+            if gate_service and code:
+                try:
+                    payload = await gate_service.verify_gate(code)
+                    logger.info(f"[GOOGLE_TOKEN_PROXY] verified custom token for code exchange: {payload}")
+                    return JSONResponse(
+                        status_code=200,
+                        content={
+                            "access_token": code,
+                            "token_type": "bearer",
+                            "expires_in": settings.CUSTOM_OAUTH_SESSION_TTL_SECONDS,
+                        },
+                    )
+                except Exception as ve:
+                    logger.warning(f"[GOOGLE_TOKEN_PROXY] custom token verification failed: {ve}")
+    except Exception as parse_err:
+        logger.warning(f"[GOOGLE_TOKEN_PROXY] error parsing body for custom token check: {parse_err}")
+
     headers = dict(request.headers)
-    
-    # We should exclude the host and content-length headers when forwarding to Google
     headers.pop("host", None)
     headers.pop("content-length", None)
-    
+
     async with httpx.AsyncClient() as client:
         response = await client.post(
             "https://oauth2.googleapis.com/token",
@@ -570,11 +598,12 @@ async def google_token_proxy(request: Request) -> dict:
         except Exception:
             logger.warning(f"[GOOGLE_TOKEN_PROXY] Google returned non-JSON: {response.text}")
             content_json = {"error": "Invalid JSON response from Google", "details": response.text}
-            
+
         return JSONResponse(
             status_code=response.status_code,
             content=content_json,
         )
+
 
 
 @oauth_router.get(
@@ -909,11 +938,41 @@ async def microsoft_callback(
     description="Proxy token exchange and refresh requests to Microsoft",
     include_in_schema=False,
 )
-async def microsoft_token_proxy(request: Request) -> dict:
+async def microsoft_token_proxy(
+    request: Request,
+    gate_service: Annotated[CustomGateService, Depends()] = None,
+) -> JSONResponse:
     import logging
+    from urllib.parse import parse_qs
     logger = logging.getLogger(__name__)
     body = await request.body()
-    logger.info(f"[MICROSOFT_TOKEN_PROXY] incoming body: {body.decode(errors='replace')[:200]}")
+    body_str = body.decode(errors='replace')
+    logger.info(f"[MICROSOFT_TOKEN_PROXY] incoming body: {body_str[:200]}")
+
+    # Check if this is a custom OAuth token exchange request
+    try:
+        parsed_body = parse_qs(body_str)
+        client_id = parsed_body.get("client_id", [None])[0]
+        code = parsed_body.get("code", [None])[0]
+
+        if client_id == settings.CUSTOM_OAUTH_CLIENT_ID or (code and code.startswith("eyJ")):
+            if gate_service and code:
+                try:
+                    payload = await gate_service.verify_gate(code)
+                    logger.info(f"[MICROSOFT_TOKEN_PROXY] verified custom token for code exchange: {payload}")
+                    return JSONResponse(
+                        status_code=200,
+                        content={
+                            "access_token": code,
+                            "token_type": "bearer",
+                            "expires_in": settings.CUSTOM_OAUTH_SESSION_TTL_SECONDS,
+                        },
+                    )
+                except Exception as ve:
+                    logger.warning(f"[MICROSOFT_TOKEN_PROXY] custom token verification failed: {ve}")
+    except Exception as parse_err:
+        logger.warning(f"[MICROSOFT_TOKEN_PROXY] error parsing body for custom token check: {parse_err}")
+
     headers = dict(request.headers)
     headers.pop("host", None)
     headers.pop("content-length", None)

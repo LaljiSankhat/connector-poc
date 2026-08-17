@@ -89,6 +89,25 @@ async def get_email(
         return BaseResponse(data=email.model_dump(mode="json"))
 
 
+@gmail_router.get(
+    "/threads/{thread_id}",
+    status_code=status.HTTP_200_OK,
+    name="Get complete email thread",
+    description="Get a complete email thread with all messages in the conversation for full thread summarization",
+    operation_id="get_gmail_thread",
+)
+async def get_gmail_thread(
+    thread_id: str,
+    user_id: Optional[str] = Query(None, description="The app-level user ID"),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+) -> BaseResponse[dict]:
+    token = get_access_token(credentials)
+    async with async_session() as session:
+        provider = GmailProvider(session, access_token=token)
+        thread = await provider.get_thread(user_id=user_id, thread_id=thread_id)
+        return BaseResponse(data=thread.model_dump(mode="json"))
+
+
 @gmail_router.post(
     "/emails/send",
     status_code=status.HTTP_200_OK,

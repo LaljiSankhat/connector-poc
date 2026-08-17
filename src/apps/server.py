@@ -15,6 +15,9 @@ from src.apps.oauth.controllers import oauth_router, custom_oauth_router
 from src.apps.gmail import gmail_router
 from src.apps.outlook import outlook_router
 from src.apps.admin import admin_router
+from src.apps.logs import logs_router
+from src.apps.activity import activity_router
+from src.core.middleware.request_logger import RequestLoggerMiddleware
 
 logger = logging.getLogger("uvicorn")
 
@@ -53,10 +56,12 @@ def create_app() -> FastAPI:
     _app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
+        allow_origin_regex=".*",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    _app.add_middleware(RequestLoggerMiddleware)
 
     init_routers(_app)
     start_exception_handlers(_app)
@@ -69,12 +74,24 @@ def init_routers(_app: FastAPI) -> None:
     base_router.include_router(oauth_router)
     base_router.include_router(custom_oauth_router)
     base_router.include_router(admin_router)
+    base_router.include_router(logs_router)
+    base_router.include_router(activity_router)
     base_router.include_router(gmail_router)
     base_router.include_router(outlook_router)
 
     
     root_health_path(base_router)
     _app.include_router(base_router)
+
+    from fastapi.staticfiles import StaticFiles
+    from pathlib import Path
+    docs_path = Path(__file__).parent.parent.parent / "docs"
+    if docs_path.exists():
+        _app.mount("/docs-static", StaticFiles(directory=str(docs_path)), name="docs-static")
+
+    fe_dist = Path(__file__).parent.parent.parent / "fe" / "dist"
+    if fe_dist.exists():
+        _app.mount("/dashboard", StaticFiles(directory=str(fe_dist), html=True), name="dashboard")
 
     # Mount FastMCP HTTP app at root '/' to expose '/mcp/sse' correctly
     mcp_http_app = mcp.streamable_http_app()

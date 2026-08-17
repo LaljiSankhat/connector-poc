@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config import settings
 from src.core.types import ProviderType
-from src.providers.base import AttachmentSchema, BaseEmailProvider, EmailSchema
+from src.providers.base import AttachmentSchema, BaseEmailProvider, EmailSchema, ThreadSchema
 from src.mcp_connector.token_broker import TokenBroker
 from src.providers.outlook.client import OutlookClient
 
@@ -58,6 +58,45 @@ class OutlookProvider(BaseEmailProvider):
         client = await self._get_client(user_id)
         data = client.get_message(message_id)
         return self._parse_message(data)
+
+    async def get_thread(
+        self, user_id: str | None = None, thread_id: str = ""
+    ) -> ThreadSchema:
+        client = await self._get_client(user_id)
+        conversation_id = thread_id
+        data = None
+
+        try:
+            data = client.get_thread(conversation_id)
+        except Exception:
+            pass
+
+        if not data or not data.get("value"):
+            try:
+                single_email = await self.get_email(user_id=user_id, message_id=thread_id)
+                if single_email.thread_id and single_email.thread_id != conversation_id:
+                    conversation_id = single_email.thread_id
+                    data = client.get_thread(conversation_id)
+                else:
+                    return ThreadSchema(
+                        id=conversation_id,
+                        subject=single_email.subject,
+                        messages_count=1,
+                        messages=[single_email],
+                    )
+            except Exception:
+                pass
+
+        raw_messages = data.get("value", []) if data else []
+        parsed_messages = [self._parse_message(m) for m in raw_messages]
+        subject = parsed_messages[0].subject if parsed_messages else ""
+
+        return ThreadSchema(
+            id=conversation_id,
+            subject=subject,
+            messages_count=len(parsed_messages),
+            messages=parsed_messages,
+        )
 
     def _parse_message(self, data: dict) -> EmailSchema:
         from_sender = data.get("from", {}).get("emailAddress", {}).get("address", "")

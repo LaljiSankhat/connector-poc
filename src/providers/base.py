@@ -30,6 +30,13 @@ class EmailSchema(CamelCaseModel):
     attachments: list[AttachmentSchema]
 
 
+class ThreadSchema(CamelCaseModel):
+    id: str
+    subject: str
+    messages_count: int
+    messages: list[EmailSchema]
+
+
 class BaseEmailProvider(ABC):
     @abstractmethod
     async def list_emails(
@@ -43,6 +50,10 @@ class BaseEmailProvider(ABC):
 
     @abstractmethod
     async def get_email(self, user_id: str, message_id: str) -> EmailSchema:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def get_thread(self, user_id: str | None, thread_id: str) -> ThreadSchema:
         raise NotImplementedError
 
     @abstractmethod
@@ -81,3 +92,4 @@ class BaseEmailProvider(ABC):
     @abstractmethod
     async def delete_email(self, user_id: str | None, message_id: str) -> bool:
         raise NotImplementedError
+

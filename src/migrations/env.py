@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from src.core.db import Base
 from src.apps.oauth.models.oauth_connection import OAuthConnection  # noqa: F401
 from src.apps.oauth.models.allowed_user import AllowedUser  # noqa: F401
+from src.apps.logs.models.api_log import RequestLog  # noqa: F401
 from src.config import settings
 
 config = context.config

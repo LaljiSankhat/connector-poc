@@ -6,7 +6,7 @@
   },
   "servers": [
     {
-      "url": "https://shadiness-unstylish-armrest.ngrok-free.dev",
+      "url": "https://unwise-submucronated-nathan.ngrok-free.dev",
       "description": "Base URL"
     }
   ],
@@ -331,6 +331,66 @@
             "schema": {
               "type": "string",
               "title": "Message Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The app-level user ID",
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
+            },
+            "description": "The app-level user ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseResponse_dict_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/gmail/threads/{thread_id}": {
+      "get": {
+        "tags": [
+          "Gmail"
+        ],
+        "summary": "Get Complete Email Thread",
+        "description": "Get a complete email thread with all messages in the conversation for full thread summarization",
+        "operationId": "get_gmail_thread",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Thread Id"
             }
           },
           {
@@ -1059,6 +1119,66 @@
             "schema": {
               "type": "string",
               "title": "Message Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The app-level user ID",
+              "title": "User Id",
+              "type": "string",
+              "nullable": true
+            },
+            "description": "The app-level user ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseResponse_dict_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/outlook/threads/{thread_id}": {
+      "get": {
+        "tags": [
+          "Outlook"
+        ],
+        "summary": "Get Complete Outlook Email Thread",
+        "description": "Get a complete Outlook email conversation thread with all messages for full thread summarization",
+        "operationId": "get_outlook_thread",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Thread Id"
             }
           },
           {

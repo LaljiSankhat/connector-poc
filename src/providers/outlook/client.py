@@ -55,6 +55,14 @@ class OutlookClient:
     def get_message(self, message_id: str) -> dict:
         return self._get(f"/me/messages/{message_id}")
 
+    def get_thread(self, conversation_id: str, max_results: int = 50) -> dict:
+        params = {
+            "$filter": f"conversationId eq '{conversation_id}'",
+            "$orderby": "receivedDateTime asc",
+            "$top": max_results,
+        }
+        return self._get("/me/messages", params=params)
+
     def search_messages(self, query: str, max_results: int = 10) -> dict:
         params = {"$search": f'"{query}"', "$top": max_results}
         headers = dict(self.headers)

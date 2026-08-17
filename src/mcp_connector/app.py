@@ -102,6 +102,23 @@ async def get_email(
 
 
 @mcp.tool()
+async def get_gmail_thread(
+    ctx: Context,
+    thread_id: str,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """
+    Get a complete Gmail email thread with all messages in chronological order for full conversation summarization.
+
+    Args:
+        thread_id: The Gmail thread ID (or message ID in thread).
+        user_id: The app-level user ID (optional if authenticated via OAuth).
+    """
+    token = get_auth_token(ctx)
+    return await tools.get_gmail_thread(thread_id=thread_id, user_id=user_id, access_token=token)
+
+
+@mcp.tool()
 async def send_email(
     ctx: Context,
     to: str,
@@ -311,6 +328,17 @@ async def get_outlook_email(
     """Get a single Outlook email by message ID."""
     token = get_auth_token(ctx)
     return await outlook_tools.get_outlook_email(user_id=user_id, message_id=message_id, access_token=token)
+
+
+@mcp.tool()
+async def get_outlook_thread(
+    ctx: Context,
+    thread_id: str,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """Get a complete Outlook email conversation thread with all messages for full conversation summarization."""
+    token = get_auth_token(ctx)
+    return await outlook_tools.get_outlook_thread(thread_id=thread_id, user_id=user_id, access_token=token)
 
 
 @mcp.tool()

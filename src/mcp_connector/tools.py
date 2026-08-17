@@ -74,6 +74,27 @@ async def get_email(
         return email.model_dump(mode="json")
 
 
+async def get_gmail_thread(
+    thread_id: str,
+    user_id: str | None = None,
+    access_token: str | None = None,
+) -> dict[str, Any]:
+    """
+    Get a complete email thread with all messages in chronological order for full summarization.
+
+    Args:
+        thread_id: The Gmail thread ID (or message ID in thread).
+        user_id: The app-level user ID.
+
+    Returns:
+        Thread object containing subject, messages_count, and all messages in the thread.
+    """
+    async with async_session() as session:
+        provider = GmailProvider(session, access_token=access_token)
+        thread = await provider.get_thread(user_id, thread_id)
+        return thread.model_dump(mode="json")
+
+
 async def send_email(
     user_id: str | None = None,
     to: str = "",

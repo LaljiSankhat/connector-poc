@@ -12,7 +12,7 @@ from src.config import settings
 from src.core.db import db_session
 from src.core.types import ProviderType
 from src.core.utils.schema import CamelCaseModel
-from src.providers.base import AttachmentSchema, BaseEmailProvider, EmailSchema
+from src.providers.base import AttachmentSchema, BaseEmailProvider, EmailSchema, ThreadSchema
 from src.mcp_connector.token_broker import TokenBroker
 from src.providers.gmail.client import GmailClient
 
@@ -77,6 +77,37 @@ class GmailProvider(BaseEmailProvider):
         client = await self._get_client(user_id)
         data = client.get_message(message_id, format=format)
         return self._parse_message(data)
+
+    async def get_thread(
+        self, user_id: str | None = None, thread_id: str = ""
+    ) -> ThreadSchema:
+        client = await self._get_client(user_id)
+        try:
+            data = client.get_thread(thread_id, format="full")
+        except Exception:
+            # Fallback if a message_id was passed instead of thread_id
+            email = await self.get_email(user_id=user_id, message_id=thread_id)
+            if email.thread_id and email.thread_id != thread_id:
+                data = client.get_thread(email.thread_id, format="full")
+                thread_id = email.thread_id
+            else:
+                return ThreadSchema(
+                    id=thread_id,
+                    subject=email.subject,
+                    messages_count=1,
+                    messages=[email],
+                )
+
+        raw_messages = data.get("messages", [])
+        parsed_messages = [self._parse_message(m) for m in raw_messages]
+        subject = parsed_messages[0].subject if parsed_messages else ""
+
+        return ThreadSchema(
+            id=data.get("id", thread_id),
+            subject=subject,
+            messages_count=len(parsed_messages),
+            messages=parsed_messages,
+        )
 
     def _parse_message(self, data: dict) -> EmailSchema:
         payload = data.get("payload", {})

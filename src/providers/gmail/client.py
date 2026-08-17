@@ -61,6 +61,9 @@ class GmailClient:
     def get_message(self, message_id: str, format: str = "full") -> dict:
         return self._get(f"/users/me/messages/{message_id}", params={"format": format})
 
+    def get_thread(self, thread_id: str, format: str = "full") -> dict:
+        return self._get(f"/users/me/threads/{thread_id}", params={"format": format})
+
     def get_message_raw(self, message_id: str) -> str:
         data = self._get(f"/users/me/messages/{message_id}", params={"format": "raw"})
         return base64.urlsafe_b64decode(data["raw"].encode()).decode()

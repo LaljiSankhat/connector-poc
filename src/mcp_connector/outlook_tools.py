@@ -67,6 +67,24 @@ async def get_outlook_email(
         return email.model_dump(mode="json")
 
 
+async def get_outlook_thread(
+    thread_id: str,
+    user_id: str | None = None,
+    access_token: str | None = None,
+) -> dict[str, Any]:
+    """
+    Get a complete Outlook email conversation thread with all messages for full thread summarization.
+
+    Args:
+        thread_id: The Outlook conversation ID (or message ID in thread).
+        user_id: The app-level user ID.
+    """
+    async with async_session() as session:
+        provider = OutlookProvider(session, access_token=access_token)
+        thread = await provider.get_thread(user_id, thread_id)
+        return thread.model_dump(mode="json")
+
+
 async def send_outlook_email(
     user_id: str | None = None,
     to: str = "",
